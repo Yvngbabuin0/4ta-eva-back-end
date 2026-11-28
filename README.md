@@ -44,6 +44,9 @@ El código del producto usa el formato `CAF-000`, el precio va de $100 a $20.000
 no puede ser negativo. La lista de productos permite buscar por nombre o código y filtrar por
 categoría y disponibilidad.
 
+El cliente arma su pedido en un carrito guardado en su sesión. Cada cantidad está limitada por
+el stock y el carrito admite hasta 10 unidades en total.
+
 ## Django Admin
 
 Está en <http://127.0.0.1:8000/admin/>. Desde la carpeta `backend`, crea un superusuario:

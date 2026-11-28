@@ -17,6 +17,7 @@
         <a href="{% url 'categoria_lista' %}">Categorías</a>
       {% else %}
         <a href="{% url 'catalogo' %}">Catálogo</a>
+        <a href="{% url 'carrito' %}">Carrito ({{ unidades_carrito }})</a>
       {% endif %}
     </nav>
     <div class="sesion">

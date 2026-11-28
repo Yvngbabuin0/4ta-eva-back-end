@@ -1,0 +1,29 @@
+{% extends "cafeteria/base.html" %}
+{% load formato %}
+{% block contenido %}
+<h1>Carrito</h1>
+{% if lineas %}
+<div class="tabla"><table>
+  <tr><th>Producto</th><th>Precio</th><th>Cantidad</th><th>Subtotal</th><th></th></tr>
+  {% for l in lineas %}
+  <tr>
+    <td>{{ l.producto.nombre }}</td>
+    <td>{{ l.producto.precio|clp }}</td>
+    <td>
+      <form method="post" action="{% url 'carrito_cambiar' l.producto.pk %}">
+        {% csrf_token %}
+        <input type="number" name="cantidad" value="{{ l.cantidad }}" min="1" aria-label="Cantidad">
+        <button>Actualizar</button>
+      </form>
+    </td>
+    <td>{{ l.subtotal|clp }}</td>
+    <td><form method="post" action="{% url 'carrito_quitar' l.producto.pk %}">{% csrf_token %}<button>Quitar</button></form></td>
+  </tr>
+  {% endfor %}
+</table></div>
+<p class="precio">Total: {{ total|clp }}</p>
+<form method="post" action="{% url 'carrito_vaciar' %}">{% csrf_token %}<button>Vaciar carrito</button></form>
+{% else %}
+<p>Tu carrito está vacío. <a href="{% url 'catalogo' %}">Ver catálogo</a></p>
+{% endif %}
+{% endblock %}

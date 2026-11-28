@@ -1,10 +1,12 @@
 from django.contrib import messages
 from django.contrib.messages.views import SuccessMessageMixin
 from django.db.models import ProtectedError, Q
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
+from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
+from . import carrito, services
 from .forms import CategoriaForm, ProductoForm
 from .models import Categoria, Producto
 from .permisos import SoloEncargadoMixin, solo_cliente, solo_encargado
@@ -40,6 +42,55 @@ def catalogo(request):
 @solo_encargado
 def inicio_encargado(request):
     return render(request, 'cafeteria/inicio_encargado.html')
+
+
+# --- Carrito ---
+
+@solo_cliente
+def ver_carrito(request):
+    lineas = carrito.lineas(request)
+    return render(request, 'cafeteria/carrito.html', {
+        'lineas': lineas, 'total': sum(linea['subtotal'] for linea in lineas)})
+
+
+@require_POST
+@solo_cliente
+def agregar_al_carrito(request, pk):
+    producto = get_object_or_404(Producto.objects.select_related('categoria'), pk=pk)
+    try:
+        carrito.agregar(request, producto, _entero(request.POST.get('cantidad')))
+        messages.success(request, f'«{producto.nombre}» se agregó al carrito.')
+    except services.ErrorPedido as error:
+        messages.error(request, str(error))
+    return redirect('catalogo')
+
+
+@require_POST
+@solo_cliente
+def cambiar_cantidad(request, pk):
+    producto = get_object_or_404(Producto.objects.select_related('categoria'), pk=pk)
+    try:
+        carrito.fijar_cantidad(request, producto, _entero(request.POST.get('cantidad')))
+        messages.success(request, 'Cantidad actualizada.')
+    except services.ErrorPedido as error:
+        messages.error(request, str(error))
+    return redirect('carrito')
+
+
+@require_POST
+@solo_cliente
+def quitar_del_carrito(request, pk):
+    carrito.quitar(request, pk)
+    messages.success(request, 'Producto quitado del carrito.')
+    return redirect('carrito')
+
+
+@require_POST
+@solo_cliente
+def vaciar_carrito(request):
+    carrito.vaciar(request)
+    messages.success(request, 'Carrito vaciado.')
+    return redirect('carrito')
 
 
 # --- Gestión del catálogo ---

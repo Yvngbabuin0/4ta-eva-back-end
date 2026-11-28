@@ -16,7 +16,15 @@
     <h2>{{ p.nombre }}</h2>
     <p>{{ p.categoria }}</p>
     <p class="precio">{{ p.precio|clp }}</p>
-    {% if not p.stock %}<p class="agotado">Agotado</p>{% endif %}
+    {% if p.stock %}
+    <form method="post" action="{% url 'carrito_agregar' p.pk %}">
+      {% csrf_token %}
+      <input type="number" name="cantidad" value="1" min="1" max="{{ p.stock }}" aria-label="Cantidad">
+      <button>Agregar</button>
+    </form>
+    {% else %}
+    <p class="agotado">Agotado</p>
+    {% endif %}
   </article>
   {% empty %}
   <p>No hay productos que coincidan.</p>

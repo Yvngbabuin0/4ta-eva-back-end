@@ -459,3 +459,108 @@ class FiltrosDeProductos(TestCase):
 
     def test_filtros_invalidos_no_rompen_la_pagina(self):
         self.assertEqual(len(self.codigos(categoria='abc', disponible='quizas')), 3)
+
+
+class Carrito(TestCase):
+    def setUp(self):
+        self.categoria = Categoria.objects.create(nombre='Cafés')
+        self.latte = self.crear('CAF-001', 'Latte', stock=20)
+        self.pan = self.crear('CAF-002', 'Medialuna', stock=3, precio=1200)
+        self.client.force_login(User.objects.create_user('ana'))
+
+    def crear(self, codigo, nombre, stock, precio=2500, **extra):
+        return Producto.objects.create(
+            categoria=extra.pop('categoria', self.categoria), codigo=codigo,
+            nombre=nombre, precio=precio, stock=stock, **extra)
+
+    def enviar(self, accion, producto=None, cantidad=None):
+        args = [producto.pk] if producto else []
+        datos = {} if cantidad is None else {'cantidad': cantidad}
+        return self.client.post(reverse(f'carrito_{accion}', args=args), datos, follow=True)
+
+    def carrito(self):
+        return self.client.session.get('carrito', {})
+
+    def test_agregar_acumula_y_calcula_el_total_sin_tocar_el_stock(self):
+        self.enviar('agregar', self.latte, 2)
+        self.enviar('agregar', self.latte, 1)
+        self.enviar('agregar', self.pan, 1)
+        self.assertEqual(self.carrito(), {str(self.latte.pk): 3, str(self.pan.pk): 1})
+        respuesta = self.client.get(reverse('carrito'))
+        self.assertEqual(respuesta.context['total'], 8700)
+        self.assertContains(respuesta, '$8.700')
+        self.latte.refresh_from_db()
+        self.assertEqual(self.latte.stock, 20)
+
+    def test_no_supera_el_stock(self):
+        self.enviar('agregar', self.pan, 2)
+        respuesta = self.enviar('agregar', self.pan, 2)
+        self.assertContains(respuesta, 'Solo quedan 3 unidades')
+        self.enviar('cambiar', self.pan, 4)
+        self.assertEqual(self.carrito(), {str(self.pan.pk): 2})
+
+    def test_no_supera_10_unidades_en_total(self):
+        self.enviar('agregar', self.latte, 8)
+        respuesta = self.enviar('agregar', self.pan, 3)
+        self.assertContains(respuesta, 'más de 10 unidades')
+        self.enviar('agregar', self.pan, 2)
+        self.enviar('cambiar', self.latte, 9)
+        self.assertEqual(self.carrito(), {str(self.latte.pk): 8, str(self.pan.pk): 2})
+
+    def test_cambiar_quitar_y_vaciar_informan_el_resultado(self):
+        self.enviar('agregar', self.latte, 1)
+        self.enviar('agregar', self.pan, 1)
+        self.assertContains(self.enviar('cambiar', self.latte, 5), 'Cantidad actualizada.')
+        self.assertEqual(self.carrito()[str(self.latte.pk)], 5)
+        self.assertContains(self.enviar('quitar', self.pan), 'Producto quitado')
+        self.assertEqual(self.carrito(), {str(self.latte.pk): 5})
+        self.assertContains(self.enviar('vaciar'), 'Carrito vaciado.')
+        self.assertEqual(self.carrito(), {})
+
+    def test_rechaza_cantidades_invalidas(self):
+        for cantidad in [0, -2, 'abc', '']:
+            with self.subTest(cantidad=cantidad):
+                respuesta = self.enviar('agregar', self.latte, cantidad)
+                self.assertContains(respuesta, 'al menos 1')
+        self.assertEqual(self.carrito(), {})
+
+    def test_no_agrega_agotados_ni_no_disponibles(self):
+        inactiva = Categoria.objects.create(nombre='Temporada', activa=False)
+        productos = [
+            self.crear('CAF-003', 'Agotado', stock=0),
+            self.crear('CAF-004', 'Oculto', stock=5, disponible=False),
+            self.crear('CAF-005', 'De temporada', stock=5, categoria=inactiva),
+        ]
+        for producto in productos:
+            with self.subTest(producto=producto.nombre):
+                self.enviar('agregar', producto, 1)
+                self.assertEqual(self.carrito(), {})
+        respuesta = self.client.get(reverse('catalogo'))
+        self.assertNotContains(respuesta, reverse('carrito_agregar', args=[productos[0].pk]))
+        self.assertContains(respuesta, reverse('carrito_agregar', args=[self.latte.pk]))
+
+    def test_el_menu_muestra_las_unidades(self):
+        self.assertContains(self.client.get(reverse('catalogo')), 'Carrito (0)')
+        self.enviar('agregar', self.latte, 4)
+        for pagina in ['catalogo', 'carrito']:
+            self.assertContains(self.client.get(reverse(pagina)), 'Carrito (4)')
+
+    def test_un_producto_eliminado_sale_del_carrito(self):
+        self.enviar('agregar', self.pan, 2)
+        self.pan.delete()
+        respuesta = self.client.get(reverse('carrito'))
+        self.assertContains(respuesta, 'Tu carrito está vacío.')
+        self.assertContains(respuesta, 'Carrito (0)')
+
+    def test_no_se_modifica_con_un_enlace(self):
+        for accion, args in [('agregar', [self.latte.pk]), ('cambiar', [self.latte.pk]),
+                             ('quitar', [self.latte.pk]), ('vaciar', [])]:
+            with self.subTest(accion=accion):
+                url = reverse(f'carrito_{accion}', args=args)
+                self.assertEqual(self.client.get(url).status_code, 405)
+
+    def test_el_encargado_no_tiene_carrito(self):
+        self.client.force_login(User.objects.create_user('jefa', is_staff=True))
+        self.assertEqual(self.client.get(reverse('carrito')).status_code, 403)
+        url = reverse('carrito_agregar', args=[self.latte.pk])
+        self.assertEqual(self.client.post(url, {'cantidad': 1}).status_code, 403)
