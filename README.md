@@ -33,6 +33,8 @@ usuarios `encargado`, `cliente1` y `cliente2`. Los tres usan la contraseña defi
 
 Todas las páginas exigen iniciar sesión. La sesión expira 30 minutos después de iniciarla.
 
+Hay dos roles: **cliente** y **encargado** (`is_staff`). Cada uno accede solo a sus páginas.
+
 ## Django Admin
 
 Está en <http://127.0.0.1:8000/admin/>. Desde la carpeta `backend`, crea un superusuario:

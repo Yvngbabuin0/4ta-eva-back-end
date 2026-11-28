@@ -163,7 +163,8 @@ class Sesion(TestCase):
         self.assertRedirects(self.client.get(reverse('inicio')), '/ingresar/?next=/')
 
     def test_ingreso_correcto(self):
-        self.assertRedirects(self.ingresar(), reverse('inicio'))
+        self.assertRedirects(
+            self.ingresar(), reverse('inicio'), fetch_redirect_response=False)
 
     def test_credenciales_incorrectas_muestran_un_error(self):
         respuesta = self.ingresar('otra')
@@ -183,8 +184,42 @@ class Sesion(TestCase):
             sesion = self.client.session
             sesion['actividad'] = True  # modificar la sesión no la alarga
             sesion.save()
-            self.assertEqual(self.client.get(reverse('inicio')).status_code, 200)
+            self.assertEqual(self.client.get(reverse('inicio_cliente')).status_code, 200)
         with self.reloj(INGRESO + timedelta(minutes=29, seconds=59)):
-            self.assertEqual(self.client.get(reverse('inicio')).status_code, 200)
+            self.assertEqual(self.client.get(reverse('inicio_cliente')).status_code, 200)
         with self.reloj(INGRESO + timedelta(minutes=30, seconds=1)):
             self.assertEqual(self.client.get(reverse('inicio')).status_code, 302)
+
+
+class Roles(TestCase):
+    def setUp(self):
+        self.cliente = User.objects.create_user('ana')
+        self.encargado = User.objects.create_user('jefa', is_staff=True)
+
+    def casos(self):
+        return [
+            (self.cliente, 'Cliente', 'inicio_cliente', 'inicio_encargado'),
+            (self.encargado, 'Encargado', 'inicio_encargado', 'inicio_cliente'),
+        ]
+
+    def test_cada_rol_llega_a_su_inicio(self):
+        for usuario, _, propia, _ in self.casos():
+            with self.subTest(usuario=usuario):
+                self.client.force_login(usuario)
+                self.assertRedirects(self.client.get(reverse('inicio')), reverse(propia))
+
+    def test_el_menu_muestra_usuario_y_rol_sin_enlaces_ajenos(self):
+        for usuario, rol, propia, ajena in self.casos():
+            with self.subTest(usuario=usuario):
+                self.client.force_login(usuario)
+                respuesta = self.client.get(reverse(propia))
+                self.assertContains(respuesta, f'{usuario.username} · {rol}')
+                self.assertContains(respuesta, f'href="{reverse(propia)}"')
+                self.assertNotContains(respuesta, f'href="{reverse(ajena)}"')
+
+    def test_la_direccion_de_otro_rol_se_niega(self):
+        for usuario, _, _, ajena in self.casos():
+            with self.subTest(usuario=usuario):
+                self.client.force_login(usuario)
+                self.assertContains(
+                    self.client.get(reverse(ajena)), 'Acceso denegado', status_code=403)

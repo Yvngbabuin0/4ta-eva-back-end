@@ -1,0 +1,6 @@
+{% extends "cafeteria/base.html" %}
+{% block contenido %}
+<h1>Acceso denegado</h1>
+<p>Tu rol no tiene permiso para ver esta página.</p>
+<p><a href="{% url 'inicio' %}">Volver al inicio</a></p>
+{% endblock %}

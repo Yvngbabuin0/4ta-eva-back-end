@@ -10,7 +10,15 @@
   <header>
     <strong>Cafetería Fiores</strong>
     {% if user.is_authenticated %}
+    <nav>
+      {% if user.is_staff %}
+        <a href="{% url 'inicio_encargado' %}">Inicio</a>
+      {% else %}
+        <a href="{% url 'inicio_cliente' %}">Inicio</a>
+      {% endif %}
+    </nav>
     <div class="sesion">
+      <span>{{ user.get_username }} · {% if user.is_staff %}Encargado{% else %}Cliente{% endif %}</span>
       <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>Cerrar sesión</button></form>
     </div>
     {% endif %}

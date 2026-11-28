@@ -2,6 +2,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; font-family: system-ui, sans-serif; background: var(--fondo); color: #2b2220; line-height: 1.5; }
 header { background: var(--marca); color: #fff; padding: .75rem 1rem; display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; align-items: center; }
+header a { color: #fff; margin-right: 1rem; }
 .sesion { margin-left: auto; display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
 .sesion button { background: #fff; color: var(--marca); }
 main { max-width: 960px; margin: 0 auto; padding: 1rem; }
