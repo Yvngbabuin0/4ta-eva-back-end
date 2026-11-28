@@ -38,8 +38,10 @@ Hay dos roles: **cliente** y **encargado** (`is_staff`). Cada uno accede solo a 
 El cliente ve en el catálogo los productos disponibles de categorías activas, con búsqueda
 por nombre y filtro por categoría.
 
-El encargado gestiona las categorías desde la aplicación. Eliminar pide confirmación, y una
-categoría con productos no se puede eliminar.
+El encargado gestiona categorías y productos desde la aplicación. Eliminar pide confirmación.
+No se puede eliminar una categoría con productos ni un producto que figure en un pedido.
+El código del producto usa el formato `CAF-000`, el precio va de $100 a $20.000 y el stock
+no puede ser negativo.
 
 ## Django Admin
 

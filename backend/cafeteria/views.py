@@ -5,7 +5,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
-from .forms import CategoriaForm
+from .forms import CategoriaForm, ProductoForm
 from .models import Categoria, Producto
 from .permisos import SoloEncargadoMixin, solo_cliente, solo_encargado
 
@@ -102,3 +102,36 @@ class CategoriaEliminar(EliminarMixin):
     model = Categoria
     success_url = reverse_lazy('categoria_lista')
     mensaje_protegido = 'No se puede eliminar la categoría porque tiene productos.'
+
+
+class ProductoLista(SoloEncargadoMixin, ListView):
+    model = Producto
+
+    def get_queryset(self):
+        return Producto.objects.select_related('categoria')
+
+
+class ProductoDetalle(SoloEncargadoMixin, DetailView):
+    model = Producto
+
+
+class ProductoCrear(FormularioMixin, CreateView):
+    model = Producto
+    form_class = ProductoForm
+    success_url = reverse_lazy('producto_lista')
+    success_message = 'Producto «%(nombre)s» creado.'
+    extra_context = {'titulo': 'Nuevo producto'}
+
+
+class ProductoEditar(FormularioMixin, UpdateView):
+    model = Producto
+    form_class = ProductoForm
+    success_url = reverse_lazy('producto_lista')
+    success_message = 'Producto «%(nombre)s» actualizado.'
+    extra_context = {'titulo': 'Editar producto'}
+
+
+class ProductoEliminar(EliminarMixin):
+    model = Producto
+    success_url = reverse_lazy('producto_lista')
+    mensaje_protegido = 'No se puede eliminar el producto porque figura en algún pedido.'

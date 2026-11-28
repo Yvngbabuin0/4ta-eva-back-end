@@ -1,0 +1,14 @@
+{% extends "cafeteria/base.html" %}
+{% load formato %}
+{% block contenido %}
+<h1>{{ producto.nombre }}</h1>
+<dl>
+  <dt>Código</dt><dd>{{ producto.codigo }}</dd>
+  <dt>Categoría</dt><dd>{{ producto.categoria }}</dd>
+  <dt>Precio</dt><dd>{{ producto.precio|clp }}</dd>
+  <dt>Stock</dt><dd>{{ producto.stock }}</dd>
+  <dt>Disponible</dt><dd>{{ producto.disponible|yesno:"Sí,No" }}</dd>
+  <dt>Creado</dt><dd>{{ producto.creado|date:"d/m/Y H:i" }}</dd>
+</dl>
+<p><a href="{% url 'producto_editar' producto.pk %}">Editar</a> · <a href="{% url 'producto_eliminar' producto.pk %}">Eliminar…</a> · <a href="{% url 'producto_lista' %}">Volver</a></p>
+{% endblock %}

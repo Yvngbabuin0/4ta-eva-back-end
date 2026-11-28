@@ -1,6 +1,14 @@
 from django.conf import settings
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
+
+PRECIO_MINIMO = 100
+PRECIO_MAXIMO = 20000
+
+validar_codigo = RegexValidator(
+    r'^CAF-[0-9]{3}\Z',
+    'El código debe tener el formato CAF-000 (tres dígitos).',
+)
 
 
 class Categoria(models.Model):
@@ -20,9 +28,12 @@ class Categoria(models.Model):
 class Producto(models.Model):
     categoria = models.ForeignKey(
         Categoria, on_delete=models.PROTECT, related_name='productos', verbose_name='categoría')
-    codigo = models.CharField('código', max_length=10, unique=True)
+    codigo = models.CharField('código', max_length=10, unique=True, validators=[validar_codigo])
     nombre = models.CharField(max_length=100)
-    precio = models.PositiveIntegerField()
+    precio = models.PositiveIntegerField(validators=[
+        MinValueValidator(PRECIO_MINIMO, 'El precio mínimo es $100.'),
+        MaxValueValidator(PRECIO_MAXIMO, 'El precio máximo es $20.000.'),
+    ])
     stock = models.PositiveIntegerField()
     disponible = models.BooleanField(default=True)
     creado = models.DateTimeField(auto_now_add=True)

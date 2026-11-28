@@ -15,4 +15,9 @@ urlpatterns = [
     path('encargado/categorias/<int:pk>/', views.CategoriaDetalle.as_view(), name='categoria_detalle'),
     path('encargado/categorias/<int:pk>/editar/', views.CategoriaEditar.as_view(), name='categoria_editar'),
     path('encargado/categorias/<int:pk>/eliminar/', views.CategoriaEliminar.as_view(), name='categoria_eliminar'),
+    path('encargado/productos/', views.ProductoLista.as_view(), name='producto_lista'),
+    path('encargado/productos/nuevo/', views.ProductoCrear.as_view(), name='producto_crear'),
+    path('encargado/productos/<int:pk>/', views.ProductoDetalle.as_view(), name='producto_detalle'),
+    path('encargado/productos/<int:pk>/editar/', views.ProductoEditar.as_view(), name='producto_editar'),
+    path('encargado/productos/<int:pk>/eliminar/', views.ProductoEliminar.as_view(), name='producto_eliminar'),
 ]

@@ -132,6 +132,11 @@ class DatosDePrueba(TestCase):
             [('cliente1', False), ('cliente2', False), ('encargado', True)])
         self.assertTrue(User.objects.get(username='cliente1').check_password('solo-para-pruebas'))
 
+    def test_los_productos_cumplen_las_validaciones(self):
+        self.cargar()
+        for producto in Producto.objects.all():
+            producto.full_clean()
+
     def test_se_puede_repetir_sin_duplicar_ni_pisar_cambios(self):
         self.cargar()
         Producto.objects.filter(codigo='CAF-001').update(stock=7)
@@ -329,3 +334,80 @@ class GestionCategorias(TestCase):
                 self.assertEqual(
                     self.client.post(self.url(accion), {'nombre': 'Otra'}).status_code, 403)
         self.assertEqual(list(Categoria.objects.values_list('nombre', flat=True)), ['Cafés'])
+
+
+class GestionProductos(TestCase):
+    def setUp(self):
+        self.categoria = Categoria.objects.create(nombre='Cafés')
+        self.producto = Producto.objects.create(
+            categoria=self.categoria, codigo='CAF-001', nombre='Latte', precio=2500, stock=5)
+        self.client.force_login(User.objects.create_user('jefa', is_staff=True))
+
+    def url(self, accion):
+        if accion in ('lista', 'crear'):
+            return reverse(f'producto_{accion}')
+        return reverse(f'producto_{accion}', args=[self.producto.pk])
+
+    def datos(self, **cambios):
+        return {'categoria': self.categoria.pk, 'codigo': 'CAF-002', 'nombre': 'Brownie',
+                'precio': 1900, 'stock': 3, 'disponible': 'on', **cambios}
+
+    def test_listar_y_ver_detalle(self):
+        for accion in ['lista', 'detalle']:
+            respuesta = self.client.get(self.url(accion))
+            self.assertContains(respuesta, 'CAF-001')
+            self.assertContains(respuesta, '$2.500')
+
+    def test_crear_y_editar_informan_el_resultado(self):
+        respuesta = self.client.post(self.url('crear'), self.datos(), follow=True)
+        self.assertContains(respuesta, 'Producto «Brownie» creado.')
+        respuesta = self.client.post(
+            self.url('editar'), self.datos(codigo='CAF-001', nombre='Latte grande'), follow=True)
+        self.assertContains(respuesta, 'Producto «Latte grande» actualizado.')
+        self.producto.refresh_from_db()
+        self.assertEqual(self.producto.nombre, 'Latte grande')
+
+    def test_valores_invalidos_muestran_el_error_en_su_campo(self):
+        casos = [
+            ('codigo', ['CAF-12', 'CAF-1234', 'caf-002', 'ABC-002', 'CAF-00A', 'CAF-001']),
+            ('precio', [99, 20001, -100]),
+            ('stock', [-1]),
+        ]
+        for campo, valores in casos:
+            for valor in valores:
+                with self.subTest(campo=campo, valor=valor):
+                    respuesta = self.client.post(
+                        self.url('crear'), self.datos(**{campo: valor}))
+                    self.assertEqual(list(respuesta.context['form'].errors), [campo])
+                    self.assertContains(respuesta, 'errorlist')
+        self.assertEqual(Producto.objects.count(), 1)
+
+    def test_acepta_los_limites(self):
+        for codigo, precio in [('CAF-000', 100), ('CAF-999', 20000)]:
+            self.client.post(self.url('crear'), self.datos(codigo=codigo, precio=precio, stock=0))
+        self.assertEqual(Producto.objects.count(), 3)
+
+    def test_solo_elimina_despues_de_confirmar(self):
+        self.assertContains(self.client.get(self.url('eliminar')), '¿Seguro')
+        self.assertTrue(Producto.objects.exists())
+        respuesta = self.client.post(self.url('eliminar'), follow=True)
+        self.assertContains(respuesta, 'Se eliminó')
+        self.assertFalse(Producto.objects.exists())
+
+    def test_en_un_pedido_informa_y_no_elimina(self):
+        pedido = Pedido.objects.create(
+            cliente=User.objects.create_user('ana'), hora_retiro=time(13, 0))
+        DetallePedido.objects.create(
+            pedido=pedido, producto=self.producto, cantidad=1, precio_unitario=2500)
+        respuesta = self.client.post(self.url('eliminar'), follow=True)
+        self.assertContains(respuesta, 'figura en algún pedido')
+        self.assertTrue(Producto.objects.exists())
+
+    def test_un_cliente_no_puede_ver_ni_modificar(self):
+        self.client.force_login(User.objects.create_user('ana'))
+        for accion in ['lista', 'detalle', 'crear', 'editar', 'eliminar']:
+            with self.subTest(accion=accion):
+                self.assertEqual(self.client.get(self.url(accion)).status_code, 403)
+                self.assertEqual(
+                    self.client.post(self.url(accion), self.datos()).status_code, 403)
+        self.assertEqual(list(Producto.objects.values_list('nombre', flat=True)), ['Latte'])
