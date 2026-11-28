@@ -1,6 +1,6 @@
 from django.contrib import messages
 from django.contrib.messages.views import SuccessMessageMixin
-from django.db.models import ProtectedError
+from django.db.models import ProtectedError, Q
 from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
@@ -108,7 +108,25 @@ class ProductoLista(SoloEncargadoMixin, ListView):
     model = Producto
 
     def get_queryset(self):
-        return Producto.objects.select_related('categoria')
+        productos = Producto.objects.select_related('categoria')
+        busqueda = self.request.GET.get('q', '').strip()
+        categoria = _entero(self.request.GET.get('categoria'))
+        disponible = self.request.GET.get('disponible')
+        if busqueda:
+            productos = productos.filter(
+                Q(nombre__icontains=busqueda) | Q(codigo__icontains=busqueda))
+        if categoria:
+            productos = productos.filter(categoria_id=categoria)
+        if disponible in ('si', 'no'):
+            productos = productos.filter(disponible=disponible == 'si')
+        return productos
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(
+            categorias=Categoria.objects.all(),
+            q=self.request.GET.get('q', ''),
+            categoria=_entero(self.request.GET.get('categoria')),
+            disponible=self.request.GET.get('disponible', ''), **kwargs)
 
 
 class ProductoDetalle(SoloEncargadoMixin, DetailView):

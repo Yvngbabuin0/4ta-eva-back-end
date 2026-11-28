@@ -41,7 +41,8 @@ por nombre y filtro por categoría.
 El encargado gestiona categorías y productos desde la aplicación. Eliminar pide confirmación.
 No se puede eliminar una categoría con productos ni un producto que figure en un pedido.
 El código del producto usa el formato `CAF-000`, el precio va de $100 a $20.000 y el stock
-no puede ser negativo.
+no puede ser negativo. La lista de productos permite buscar por nombre o código y filtrar por
+categoría y disponibilidad.
 
 ## Django Admin
 

@@ -411,3 +411,51 @@ class GestionProductos(TestCase):
                 self.assertEqual(
                     self.client.post(self.url(accion), self.datos()).status_code, 403)
         self.assertEqual(list(Producto.objects.values_list('nombre', flat=True)), ['Latte'])
+
+
+class FiltrosDeProductos(TestCase):
+    def setUp(self):
+        self.cafes = Categoria.objects.create(nombre='Cafés')
+        # En la gestión también se listan los productos de categorías inactivas.
+        self.dulces = Categoria.objects.create(nombre='Dulces', activa=False)
+        for codigo, nombre, categoria, disponible in [
+            ('CAF-001', 'Latte', self.cafes, True),
+            ('CAF-002', 'Latte vainilla', self.cafes, False),
+            ('CAF-103', 'Brownie', self.dulces, True),
+        ]:
+            Producto.objects.create(
+                codigo=codigo, nombre=nombre, categoria=categoria, precio=2500,
+                stock=0, disponible=disponible)
+        self.client.force_login(User.objects.create_user('jefa', is_staff=True))
+
+    def codigos(self, **parametros):
+        respuesta = self.client.get(reverse('producto_lista'), parametros)
+        self.assertEqual(respuesta.status_code, 200)
+        return sorted(p.codigo for p in respuesta.context['object_list'])
+
+    def test_busca_por_nombre_o_codigo(self):
+        self.assertEqual(self.codigos(q='latte'), ['CAF-001', 'CAF-002'])
+        self.assertEqual(self.codigos(q='caf-103'), ['CAF-103'])
+        self.assertEqual(self.codigos(q='  103  '), ['CAF-103'])
+
+    def test_filtra_por_categoria(self):
+        self.assertEqual(self.codigos(categoria=self.dulces.pk), ['CAF-103'])
+
+    def test_filtra_por_disponibilidad(self):
+        self.assertEqual(self.codigos(disponible='si'), ['CAF-001', 'CAF-103'])
+        self.assertEqual(self.codigos(disponible='no'), ['CAF-002'])
+
+    def test_combina_los_filtros_y_conserva_lo_elegido(self):
+        parametros = {'q': 'latte', 'categoria': self.cafes.pk, 'disponible': 'no'}
+        self.assertEqual(self.codigos(**parametros), ['CAF-002'])
+        respuesta = self.client.get(reverse('producto_lista'), parametros)
+        self.assertContains(respuesta, 'value="latte"')
+        self.assertContains(respuesta, f'value="{self.cafes.pk}" selected')
+        self.assertContains(respuesta, 'value="no" selected')
+
+    def test_sin_resultados_lo_informa(self):
+        respuesta = self.client.get(reverse('producto_lista'), {'q': 'zzz'})
+        self.assertContains(respuesta, 'No hay productos que coincidan.')
+
+    def test_filtros_invalidos_no_rompen_la_pagina(self):
+        self.assertEqual(len(self.codigos(categoria='abc', disponible='quizas')), 3)

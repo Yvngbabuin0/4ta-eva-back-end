@@ -3,6 +3,19 @@
 {% block contenido %}
 <h1>Productos</h1>
 <p><a class="boton" href="{% url 'producto_crear' %}">Nuevo producto</a></p>
+<form method="get" class="filtros">
+  <input type="search" name="q" value="{{ q }}" placeholder="Nombre o código" aria-label="Buscar por nombre o código">
+  <select name="categoria" aria-label="Categoría">
+    <option value="">Todas las categorías</option>
+    {% for c in categorias %}<option value="{{ c.pk }}" {% if c.pk == categoria %}selected{% endif %}>{{ c.nombre }}</option>{% endfor %}
+  </select>
+  <select name="disponible" aria-label="Disponibilidad">
+    <option value="">Cualquier disponibilidad</option>
+    <option value="si" {% if disponible == "si" %}selected{% endif %}>Disponibles</option>
+    <option value="no" {% if disponible == "no" %}selected{% endif %}>No disponibles</option>
+  </select>
+  <button>Filtrar</button>
+</form>
 <div class="tabla"><table>
   <tr><th>Código</th><th>Nombre</th><th>Categoría</th><th>Precio</th><th>Stock</th><th>Disponible</th><th>Acciones</th></tr>
   {% for p in object_list %}
@@ -11,7 +24,7 @@
     <td><a href="{% url 'producto_detalle' p.pk %}">Ver</a> · <a href="{% url 'producto_editar' p.pk %}">Editar</a> · <a href="{% url 'producto_eliminar' p.pk %}">Eliminar…</a></td>
   </tr>
   {% empty %}
-  <tr><td colspan="7">No hay productos.</td></tr>
+  <tr><td colspan="7">No hay productos que coincidan.</td></tr>
   {% endfor %}
 </table></div>
 {% endblock %}
