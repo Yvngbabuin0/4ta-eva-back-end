@@ -1,6 +1,7 @@
-from datetime import time
+from datetime import datetime, time, timedelta
 from io import StringIO
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 from django.contrib.auth.models import User
 from django.core.management import CommandError, call_command
@@ -143,3 +144,47 @@ class DatosDePrueba(TestCase):
             with self.assertRaisesMessage(CommandError, 'DEMO_PASSWORD'):
                 self.cargar()
         self.assertFalse(Categoria.objects.exists() or User.objects.exists())
+
+
+INGRESO = datetime(2026, 11, 27, 12, 0, tzinfo=ZoneInfo('America/Santiago'))
+
+
+class Sesion(TestCase):
+    def setUp(self):
+        User.objects.create_user('ana', password='clave-de-prueba')
+
+    def ingresar(self, clave='clave-de-prueba'):
+        return self.client.post(reverse('login'), {'username': 'ana', 'password': clave})
+
+    def reloj(self, momento):
+        return patch('django.utils.timezone.now', return_value=momento)
+
+    def test_sin_sesion_redirige_al_ingreso(self):
+        self.assertRedirects(self.client.get(reverse('inicio')), '/ingresar/?next=/')
+
+    def test_ingreso_correcto(self):
+        self.assertRedirects(self.ingresar(), reverse('inicio'))
+
+    def test_credenciales_incorrectas_muestran_un_error(self):
+        respuesta = self.ingresar('otra')
+        self.assertTrue(respuesta.context['form'].non_field_errors())
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_cerrar_sesion_requiere_post(self):
+        self.ingresar()
+        self.assertEqual(self.client.get(reverse('logout')).status_code, 405)
+        self.assertRedirects(self.client.post(reverse('logout')), reverse('login'))
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_expira_30_minutos_despues_del_ingreso_aunque_se_use(self):
+        with self.reloj(INGRESO):
+            self.ingresar()
+        with self.reloj(INGRESO + timedelta(minutes=20)):
+            sesion = self.client.session
+            sesion['actividad'] = True  # modificar la sesión no la alarga
+            sesion.save()
+            self.assertEqual(self.client.get(reverse('inicio')).status_code, 200)
+        with self.reloj(INGRESO + timedelta(minutes=29, seconds=59)):
+            self.assertEqual(self.client.get(reverse('inicio')).status_code, 200)
+        with self.reloj(INGRESO + timedelta(minutes=30, seconds=1)):
+            self.assertEqual(self.client.get(reverse('inicio')).status_code, 302)

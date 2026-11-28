@@ -29,6 +29,10 @@ python -c "import secrets; print(secrets.token_urlsafe(50))"
 usuarios `encargado`, `cliente1` y `cliente2`. Los tres usan la contraseña definida en
 `DEMO_PASSWORD`. Se puede ejecutar varias veces sin duplicar datos.
 
+## Inicio de sesión
+
+Todas las páginas exigen iniciar sesión. La sesión expira 30 minutos después de iniciarla.
+
 ## Django Admin
 
 Está en <http://127.0.0.1:8000/admin/>. Desde la carpeta `backend`, crea un superusuario:

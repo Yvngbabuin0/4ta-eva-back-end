@@ -1,0 +1,23 @@
+{% load static %}<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cafetería Fiores</title>
+  <link rel="stylesheet" href="{% static 'cafeteria/estilos.css' %}">
+</head>
+<body>
+  <header>
+    <strong>Cafetería Fiores</strong>
+    {% if user.is_authenticated %}
+    <div class="sesion">
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>Cerrar sesión</button></form>
+    </div>
+    {% endif %}
+  </header>
+  <main>
+    {% for message in messages %}<p class="mensaje {{ message.tags }}" role="status">{{ message }}</p>{% endfor %}
+    {% block contenido %}{% endblock %}
+  </main>
+</body>
+</html>

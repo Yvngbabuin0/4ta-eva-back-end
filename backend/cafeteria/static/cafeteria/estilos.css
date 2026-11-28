@@ -1,0 +1,14 @@
+:root { --marca: #7a3e48; --fondo: #fbf7f4; --borde: #e4d9d2; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; background: var(--fondo); color: #2b2220; line-height: 1.5; }
+header { background: var(--marca); color: #fff; padding: .75rem 1rem; display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; align-items: center; }
+.sesion { margin-left: auto; display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+.sesion button { background: #fff; color: var(--marca); }
+main { max-width: 960px; margin: 0 auto; padding: 1rem; }
+button { background: var(--marca); color: #fff; border: 0; border-radius: 6px; padding: .5rem .9rem; font: inherit; cursor: pointer; }
+input { font: inherit; padding: .45rem; border: 1px solid var(--borde); border-radius: 6px; max-width: 100%; }
+.tarjeta { background: #fff; border: 1px solid var(--borde); border-radius: 10px; padding: 1rem; margin-bottom: 1rem; }
+.mensaje { padding: .6rem .9rem; border-radius: 6px; }
+.mensaje.success { background: #e3f4e6; color: #14532d; }
+.mensaje.error { background: #fde8e8; color: #7f1d1d; }
+.errorlist { color: #a4161a; }

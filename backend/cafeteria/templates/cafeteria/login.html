@@ -1,0 +1,10 @@
+{% extends "cafeteria/base.html" %}
+{% block contenido %}
+<h1>Iniciar sesión</h1>
+<form method="post" class="tarjeta">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <input type="hidden" name="next" value="{{ next }}">
+  <button>Ingresar</button>
+</form>
+{% endblock %}
