@@ -22,6 +22,14 @@ Para generar una `SECRET_KEY`:
 python -c "import secrets; print(secrets.token_urlsafe(50))"
 ```
 
+## Django Admin
+
+Está en <http://127.0.0.1:8000/admin/>. Desde la carpeta `backend`, crea un superusuario:
+
+```powershell
+.\.venv\Scripts\python.exe manage.py createsuperuser
+```
+
 ## Pruebas
 
 Desde la carpeta `backend`:

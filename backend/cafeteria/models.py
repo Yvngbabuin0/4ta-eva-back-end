@@ -56,6 +56,10 @@ class Pedido(models.Model):
     def __str__(self):
         return f'Pedido #{self.pk} · {self.cliente} · {self.get_estado_display()}'
 
+    def recalcular_total(self):
+        self.total = sum(d.subtotal for d in self.detalles.all())
+        self.save(update_fields=['total'])
+
 
 class DetallePedido(models.Model):
     pedido = models.ForeignKey(Pedido, on_delete=models.CASCADE, related_name='detalles')
