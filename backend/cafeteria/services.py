@@ -67,3 +67,20 @@ def crear_pedido(cliente, hora_retiro, observacion, cantidades):
             precio_unitario=producto.precio)
     pedido.recalcular_total()
     return pedido
+
+
+def _cambiar_estado(pedido, actual, nuevo):
+    """Cambia el estado solo si en la base de datos sigue siendo `actual`."""
+    if not Pedido.objects.filter(pk=pedido.pk, estado=actual).update(estado=nuevo):
+        raise ErrorPedido('El pedido cambió de estado. Revisa la lista actualizada.')
+    pedido.estado = nuevo
+
+
+@transaction.atomic
+def cancelar_pedido(pedido):
+    if pedido.estado != Pedido.Estado.PENDIENTE:
+        raise ErrorPedido('Solo se puede cancelar un pedido Pendiente.')
+    _cambiar_estado(pedido, Pedido.Estado.PENDIENTE, Pedido.Estado.CANCELADO)
+    for detalle in pedido.detalles.all():
+        Producto.objects.filter(pk=detalle.producto_id).update(
+            stock=F('stock') + detalle.cantidad)

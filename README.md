@@ -51,6 +51,7 @@ Al confirmar se indica una hora de retiro del mismo día, entre las 08:00 y las 
 menos 20 minutos de anticipación. Si falta stock no se crea el pedido ni se descuenta nada.
 
 En **Mis pedidos** el cliente ve solo su historial, con el detalle y el total de cada pedido.
+Puede cancelar un pedido Pendiente, lo que repone el stock.
 
 ## Django Admin
 

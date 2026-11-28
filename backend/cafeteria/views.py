@@ -8,7 +8,7 @@ from django.views.generic import CreateView, DeleteView, DetailView, ListView, U
 
 from . import carrito, services
 from .forms import CategoriaForm, ConfirmarPedidoForm, ProductoForm
-from .models import Categoria, Producto
+from .models import Categoria, Pedido, Producto
 from .permisos import SoloEncargadoMixin, solo_cliente, solo_encargado
 
 
@@ -124,6 +124,19 @@ def mis_pedidos(request):
     # Parte de los pedidos del usuario conectado: nunca incluye pedidos ajenos.
     pedidos = request.user.pedidos.prefetch_related('detalles__producto')
     return render(request, 'cafeteria/mis_pedidos.html', {'pedidos': pedidos})
+
+
+@require_POST
+@solo_cliente
+def cancelar_pedido(request, pk):
+    # Un pedido ajeno responde 404, igual que uno inexistente.
+    pedido = get_object_or_404(Pedido, pk=pk, cliente=request.user)
+    try:
+        services.cancelar_pedido(pedido)
+        messages.success(request, f'Pedido #{pedido.pk} cancelado.')
+    except services.ErrorPedido as error:
+        messages.error(request, str(error))
+    return redirect('mis_pedidos')
 
 
 # --- Gestión del catálogo ---

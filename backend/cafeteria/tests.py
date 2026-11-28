@@ -752,3 +752,76 @@ class HistorialDelCliente(TestCase):
     def test_el_encargado_no_entra_al_historial_de_clientes(self):
         self.client.force_login(User.objects.create_user('jefa', is_staff=True))
         self.assertEqual(self.historial().status_code, 403)
+
+
+class Cancelacion(TestCase):
+    def setUp(self):
+        categoria = Categoria.objects.create(nombre='Cafés')
+        # Stock que queda después de haber vendido el pedido: 3 lattes y 2 medialunas.
+        self.latte = Producto.objects.create(
+            categoria=categoria, codigo='CAF-001', nombre='Latte', precio=2500, stock=17)
+        self.pan = Producto.objects.create(
+            categoria=categoria, codigo='CAF-002', nombre='Medialuna', precio=1200, stock=0)
+        self.cliente = User.objects.create_user('ana')
+        self.pedido = Pedido.objects.create(cliente=self.cliente, hora_retiro=time(13, 0))
+        for producto, cantidad in [(self.latte, 3), (self.pan, 2)]:
+            DetallePedido.objects.create(
+                pedido=self.pedido, producto=producto, cantidad=cantidad,
+                precio_unitario=producto.precio)
+        self.url = reverse('pedido_cancelar', args=[self.pedido.pk])
+        self.client.force_login(self.cliente)
+
+    def assertSituacion(self, estado, stock):
+        self.pedido.refresh_from_db()
+        self.assertEqual(self.pedido.estado, estado)
+        self.assertEqual(
+            [Producto.objects.get(pk=p.pk).stock for p in (self.latte, self.pan)], stock)
+
+    def test_cancelar_repone_el_stock_e_informa(self):
+        respuesta = self.client.post(self.url, follow=True)
+        self.assertContains(respuesta, f'Pedido #{self.pedido.pk} cancelado.')
+        self.assertContains(respuesta, 'Cancelado')
+        self.assertSituacion('CANCELADO', [20, 2])
+
+    def test_repetir_la_solicitud_no_repone_dos_veces(self):
+        self.client.post(self.url)
+        respuesta = self.client.post(self.url, follow=True)
+        self.assertContains(respuesta, 'Solo se puede cancelar un pedido Pendiente.')
+        self.assertSituacion('CANCELADO', [20, 2])
+
+    def test_una_copia_desactualizada_no_repone_dos_veces(self):
+        copia = Pedido.objects.get(pk=self.pedido.pk)
+        services.cancelar_pedido(self.pedido)
+        with self.assertRaises(services.ErrorPedido):
+            services.cancelar_pedido(copia)
+        self.assertSituacion('CANCELADO', [20, 2])
+
+    def test_solo_se_cancela_un_pedido_pendiente(self):
+        for estado in ['EN_PREPARACION', 'LISTO', 'ENTREGADO']:
+            with self.subTest(estado=estado):
+                Pedido.objects.filter(pk=self.pedido.pk).update(estado=estado)
+                self.client.post(self.url)
+                self.assertSituacion(estado, [17, 0])
+                respuesta = self.client.get(reverse('mis_pedidos'))
+                self.assertNotContains(respuesta, self.url)
+
+    def test_el_boton_aparece_en_un_pedido_pendiente(self):
+        self.assertContains(self.client.get(reverse('mis_pedidos')), self.url)
+
+    def test_un_pedido_ajeno_responde_404_y_no_cambia(self):
+        self.client.force_login(User.objects.create_user('beto'))
+        self.assertEqual(self.client.post(self.url).status_code, 404)
+        self.assertSituacion('PENDIENTE', [17, 0])
+
+    def test_un_pedido_inexistente_responde_404(self):
+        url = reverse('pedido_cancelar', args=[999])
+        self.assertEqual(self.client.post(url).status_code, 404)
+
+    def test_no_se_cancela_con_un_enlace(self):
+        self.assertEqual(self.client.get(self.url).status_code, 405)
+        self.assertSituacion('PENDIENTE', [17, 0])
+
+    def test_el_encargado_no_cancela_pedidos(self):
+        self.client.force_login(User.objects.create_user('jefa', is_staff=True))
+        self.assertEqual(self.client.post(self.url).status_code, 403)
+        self.assertSituacion('PENDIENTE', [17, 0])

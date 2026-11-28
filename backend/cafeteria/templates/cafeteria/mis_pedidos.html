@@ -6,6 +6,9 @@
   <h2>Pedido #{{ pedido.pk }} · {{ pedido.get_estado_display }}</h2>
   <p>{{ pedido.fecha|date:"d/m/Y H:i" }} · Retiro a las {{ pedido.hora_retiro|time:"H:i" }}</p>
   {% include "cafeteria/_detalle_pedido.html" %}
+  {% if pedido.estado == "PENDIENTE" %}
+  <form method="post" action="{% url 'pedido_cancelar' pedido.pk %}">{% csrf_token %}<button class="peligro">Cancelar pedido</button></form>
+  {% endif %}
 </article>
 {% empty %}
 <p>Todavía no tienes pedidos.</p>
