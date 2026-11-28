@@ -21,3 +21,11 @@ Para generar una `SECRET_KEY`:
 ```powershell
 python -c "import secrets; print(secrets.token_urlsafe(50))"
 ```
+
+## Pruebas
+
+Desde la carpeta `backend`:
+
+```powershell
+.\.venv\Scripts\python.exe manage.py test cafeteria
+```

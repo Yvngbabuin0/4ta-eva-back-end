@@ -1,0 +1,79 @@
+from django.conf import settings
+from django.core.validators import MinValueValidator
+from django.db import models
+
+
+class Categoria(models.Model):
+    nombre = models.CharField(max_length=50, unique=True)
+    descripcion = models.TextField('descripción', blank=True)
+    activa = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ['nombre']
+        verbose_name = 'categoría'
+        verbose_name_plural = 'categorías'
+
+    def __str__(self):
+        return self.nombre
+
+
+class Producto(models.Model):
+    categoria = models.ForeignKey(
+        Categoria, on_delete=models.PROTECT, related_name='productos', verbose_name='categoría')
+    codigo = models.CharField('código', max_length=10, unique=True)
+    nombre = models.CharField(max_length=100)
+    precio = models.PositiveIntegerField()
+    stock = models.PositiveIntegerField()
+    disponible = models.BooleanField(default=True)
+    creado = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['nombre']
+
+    def __str__(self):
+        return f'{self.codigo} · {self.nombre}'
+
+
+class Pedido(models.Model):
+    class Estado(models.TextChoices):
+        PENDIENTE = 'PENDIENTE', 'Pendiente'
+        EN_PREPARACION = 'EN_PREPARACION', 'En preparación'
+        LISTO = 'LISTO', 'Listo'
+        ENTREGADO = 'ENTREGADO', 'Entregado'
+        CANCELADO = 'CANCELADO', 'Cancelado'
+
+    cliente = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='pedidos')
+    fecha = models.DateTimeField(auto_now_add=True)
+    hora_retiro = models.TimeField('hora de retiro')
+    estado = models.CharField(max_length=15, choices=Estado.choices, default=Estado.PENDIENTE)
+    total = models.PositiveIntegerField(default=0)
+    observacion = models.TextField('observación', blank=True)
+
+    class Meta:
+        ordering = ['-fecha']
+
+    def __str__(self):
+        return f'Pedido #{self.pk} · {self.cliente} · {self.get_estado_display()}'
+
+
+class DetallePedido(models.Model):
+    pedido = models.ForeignKey(Pedido, on_delete=models.CASCADE, related_name='detalles')
+    producto = models.ForeignKey(Producto, on_delete=models.PROTECT, related_name='detalles')
+    cantidad = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    precio_unitario = models.PositiveIntegerField('precio unitario')
+    subtotal = models.PositiveIntegerField(editable=False)
+
+    class Meta:
+        verbose_name = 'detalle de pedido'
+        verbose_name_plural = 'detalles de pedido'
+        constraints = [
+            models.UniqueConstraint(fields=['pedido', 'producto'], name='producto_unico_por_pedido'),
+        ]
+
+    def __str__(self):
+        return f'{self.cantidad} × {self.producto.nombre} (pedido #{self.pedido_id})'
+
+    def save(self, *args, **kwargs):
+        self.subtotal = self.cantidad * self.precio_unitario
+        super().save(*args, **kwargs)
