@@ -35,6 +35,9 @@ Todas las páginas exigen iniciar sesión. La sesión expira 30 minutos después
 
 Hay dos roles: **cliente** y **encargado** (`is_staff`). Cada uno accede solo a sus páginas.
 
+El cliente ve en el catálogo los productos disponibles de categorías activas, con búsqueda
+por nombre y filtro por categoría.
+
 ## Django Admin
 
 Está en <http://127.0.0.1:8000/admin/>. Desde la carpeta `backend`, crea un superusuario:

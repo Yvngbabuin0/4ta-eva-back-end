@@ -11,6 +11,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from .models import Categoria, DetallePedido, Pedido, Producto
+from .templatetags.formato import clp
 
 
 class Modelos(TestCase):
@@ -184,9 +185,9 @@ class Sesion(TestCase):
             sesion = self.client.session
             sesion['actividad'] = True  # modificar la sesión no la alarga
             sesion.save()
-            self.assertEqual(self.client.get(reverse('inicio_cliente')).status_code, 200)
+            self.assertEqual(self.client.get(reverse('catalogo')).status_code, 200)
         with self.reloj(INGRESO + timedelta(minutes=29, seconds=59)):
-            self.assertEqual(self.client.get(reverse('inicio_cliente')).status_code, 200)
+            self.assertEqual(self.client.get(reverse('catalogo')).status_code, 200)
         with self.reloj(INGRESO + timedelta(minutes=30, seconds=1)):
             self.assertEqual(self.client.get(reverse('inicio')).status_code, 302)
 
@@ -198,8 +199,8 @@ class Roles(TestCase):
 
     def casos(self):
         return [
-            (self.cliente, 'Cliente', 'inicio_cliente', 'inicio_encargado'),
-            (self.encargado, 'Encargado', 'inicio_encargado', 'inicio_cliente'),
+            (self.cliente, 'Cliente', 'catalogo', 'inicio_encargado'),
+            (self.encargado, 'Encargado', 'inicio_encargado', 'catalogo'),
         ]
 
     def test_cada_rol_llega_a_su_inicio(self):
@@ -223,3 +224,48 @@ class Roles(TestCase):
                 self.client.force_login(usuario)
                 self.assertContains(
                     self.client.get(reverse(ajena)), 'Acceso denegado', status_code=403)
+
+
+class Catalogo(TestCase):
+    def setUp(self):
+        self.cafes = Categoria.objects.create(nombre='Cafés')
+        self.dulces = Categoria.objects.create(nombre='Dulces')
+        oculta = Categoria.objects.create(nombre='Temporada', activa=False)
+        for codigo, nombre, categoria, extra in [
+            ('CAF-001', 'Latte', self.cafes, {}),
+            ('CAF-002', 'Brownie', self.dulces, {}),
+            ('CAF-003', 'Mocaccino', self.cafes, {'stock': 0}),
+            ('CAF-004', 'Frapé', self.cafes, {'disponible': False}),
+            ('CAF-005', 'Pan de pascua', oculta, {}),
+        ]:
+            Producto.objects.create(
+                codigo=codigo, nombre=nombre, categoria=categoria,
+                **{'precio': 2500, 'stock': 5, **extra})
+        self.client.force_login(User.objects.create_user('ana'))
+
+    def nombres(self, **parametros):
+        respuesta = self.client.get(reverse('catalogo'), parametros)
+        self.assertEqual(respuesta.status_code, 200)
+        return [p.nombre for p in respuesta.context['productos']]
+
+    def test_solo_disponibles_de_categorias_activas(self):
+        self.assertEqual(self.nombres(), ['Brownie', 'Latte', 'Mocaccino'])
+        respuesta = self.client.get(reverse('catalogo'))
+        self.assertNotContains(respuesta, 'Temporada')
+
+    def test_busca_por_nombre_y_filtra_por_categoria(self):
+        self.assertEqual(self.nombres(q='lat'), ['Latte'])
+        self.assertEqual(self.nombres(categoria=self.dulces.pk), ['Brownie'])
+        self.assertEqual(self.nombres(q='lat', categoria=self.dulces.pk), [])
+
+    def test_un_filtro_invalido_no_rompe_la_pagina(self):
+        self.assertEqual(len(self.nombres(categoria='abc')), 3)
+
+    def test_marca_solo_el_producto_sin_stock(self):
+        self.assertContains(self.client.get(reverse('catalogo')), 'Agotado', count=1)
+
+    def test_precios_en_pesos_con_separador_de_miles(self):
+        self.assertEqual(
+            [clp(v) for v in (100, 1500, 20000, 1234567)],
+            ['$100', '$1.500', '$20.000', '$1.234.567'])
+        self.assertContains(self.client.get(reverse('catalogo')), '$2.500')

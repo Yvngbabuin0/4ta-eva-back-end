@@ -1,0 +1,25 @@
+{% extends "cafeteria/base.html" %}
+{% load formato %}
+{% block contenido %}
+<h1>Catálogo</h1>
+<form method="get" class="filtros">
+  <input type="search" name="q" value="{{ q }}" placeholder="Buscar por nombre" aria-label="Buscar por nombre">
+  <select name="categoria" aria-label="Categoría">
+    <option value="">Todas las categorías</option>
+    {% for c in categorias %}<option value="{{ c.pk }}" {% if c.pk == categoria %}selected{% endif %}>{{ c.nombre }}</option>{% endfor %}
+  </select>
+  <button>Filtrar</button>
+</form>
+<div class="grilla">
+  {% for p in productos %}
+  <article class="tarjeta">
+    <h2>{{ p.nombre }}</h2>
+    <p>{{ p.categoria }}</p>
+    <p class="precio">{{ p.precio|clp }}</p>
+    {% if not p.stock %}<p class="agotado">Agotado</p>{% endif %}
+  </article>
+  {% empty %}
+  <p>No hay productos que coincidan.</p>
+  {% endfor %}
+</div>
+{% endblock %}
