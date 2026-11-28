@@ -3,6 +3,7 @@ from django.contrib.messages.views import SuccessMessageMixin
 from django.db.models import ProtectedError, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
@@ -13,7 +14,7 @@ from .permisos import SoloEncargadoMixin, solo_cliente, solo_encargado
 
 
 def inicio(request):
-    return redirect('inicio_encargado' if request.user.is_staff else 'catalogo')
+    return redirect('pedidos_dia' if request.user.is_staff else 'catalogo')
 
 
 def _entero(texto, por_defecto=0):
@@ -37,11 +38,6 @@ def catalogo(request):
         'productos': productos, 'q': busqueda, 'categoria': categoria,
         'categorias': Categoria.objects.filter(activa=True),
     })
-
-
-@solo_encargado
-def inicio_encargado(request):
-    return render(request, 'cafeteria/inicio_encargado.html')
 
 
 # --- Carrito ---
@@ -137,6 +133,31 @@ def cancelar_pedido(request, pk):
     except services.ErrorPedido as error:
         messages.error(request, str(error))
     return redirect('mis_pedidos')
+
+
+@solo_encargado
+def pedidos_dia(request):
+    pedidos = (Pedido.objects.filter(fecha__date=timezone.localdate())
+               .select_related('cliente').prefetch_related('detalles__producto')
+               .order_by('hora_retiro', 'fecha'))
+    estado = request.GET.get('estado', '')
+    if estado in Pedido.Estado.values:
+        pedidos = pedidos.filter(estado=estado)
+    return render(request, 'cafeteria/pedidos_dia.html', {
+        'pedidos': pedidos, 'estado': estado, 'estados': Pedido.Estado.choices})
+
+
+@require_POST
+@solo_encargado
+def avanzar_pedido(request, pk):
+    pedido = get_object_or_404(Pedido, pk=pk, fecha__date=timezone.localdate())
+    try:
+        services.avanzar_pedido(pedido, request.POST.get('estado'))
+        messages.success(
+            request, f'Pedido #{pedido.pk} ahora está: {pedido.get_estado_display()}.')
+    except services.ErrorPedido as error:
+        messages.error(request, str(error))
+    return redirect('pedidos_dia')
 
 
 # --- Gestión del catálogo ---

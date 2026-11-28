@@ -29,20 +29,16 @@ python -c "import secrets; print(secrets.token_urlsafe(50))"
 usuarios `encargado`, `cliente1` y `cliente2`. Los tres usan la contraseña definida en
 `DEMO_PASSWORD`. Se puede ejecutar varias veces sin duplicar datos.
 
-## Inicio de sesión
+## Inicio de sesión y roles
 
 Todas las páginas exigen iniciar sesión. La sesión expira 30 minutos después de iniciarla.
 
 Hay dos roles: **cliente** y **encargado** (`is_staff`). Cada uno accede solo a sus páginas.
 
+## Funciones del cliente
+
 El cliente ve en el catálogo los productos disponibles de categorías activas, con búsqueda
 por nombre y filtro por categoría.
-
-El encargado gestiona categorías y productos desde la aplicación. Eliminar pide confirmación.
-No se puede eliminar una categoría con productos ni un producto que figure en un pedido.
-El código del producto usa el formato `CAF-000`, el precio va de $100 a $20.000 y el stock
-no puede ser negativo. La lista de productos permite buscar por nombre o código y filtrar por
-categoría y disponibilidad.
 
 El cliente arma su pedido en un carrito guardado en su sesión. Cada cantidad está limitada por
 el stock y el carrito admite hasta 10 unidades en total.
@@ -52,6 +48,17 @@ menos 20 minutos de anticipación. Si falta stock no se crea el pedido ni se des
 
 En **Mis pedidos** el cliente ve solo su historial, con el detalle y el total de cada pedido.
 Puede cancelar un pedido Pendiente, lo que repone el stock.
+
+## Funciones del encargado
+
+El encargado gestiona categorías y productos desde la aplicación. Eliminar pide confirmación.
+No se puede eliminar una categoría con productos ni un producto que figure en un pedido.
+El código del producto usa el formato `CAF-000`, el precio va de $100 a $20.000 y el stock
+no puede ser negativo. La lista de productos permite buscar por nombre o código y filtrar por
+categoría y disponibilidad.
+
+En **Pedidos del día** el encargado ve los pedidos de hoy, los filtra por estado y los avanza
+en orden: Pendiente, En preparación, Listo y Entregado, sin retroceder ni saltarse estados.
 
 ## Django Admin
 

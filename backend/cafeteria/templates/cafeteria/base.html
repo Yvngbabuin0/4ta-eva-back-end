@@ -12,7 +12,7 @@
     {% if user.is_authenticated %}
     <nav>
       {% if user.is_staff %}
-        <a href="{% url 'inicio_encargado' %}">Inicio</a>
+        <a href="{% url 'pedidos_dia' %}">Pedidos del día</a>
         <a href="{% url 'producto_lista' %}">Productos</a>
         <a href="{% url 'categoria_lista' %}">Categorías</a>
       {% else %}

@@ -205,8 +205,8 @@ class Roles(TestCase):
 
     def casos(self):
         return [
-            (self.cliente, 'Cliente', 'catalogo', 'inicio_encargado'),
-            (self.encargado, 'Encargado', 'inicio_encargado', 'catalogo'),
+            (self.cliente, 'Cliente', 'catalogo', 'pedidos_dia'),
+            (self.encargado, 'Encargado', 'pedidos_dia', 'catalogo'),
         ]
 
     def test_cada_rol_llega_a_su_inicio(self):
@@ -825,3 +825,115 @@ class Cancelacion(TestCase):
         self.client.force_login(User.objects.create_user('jefa', is_staff=True))
         self.assertEqual(self.client.post(self.url).status_code, 403)
         self.assertSituacion('PENDIENTE', [17, 0])
+
+
+class PedidosDelEncargado(TestCase):
+    """Todas las pruebas ocurren el 27/11 a las 12:00, hora de Chile."""
+
+    def setUp(self):
+        self.reloj(INGRESO).start()
+        self.addCleanup(patch.stopall)
+        categoria = Categoria.objects.create(nombre='Cafés')
+        self.latte = Producto.objects.create(
+            categoria=categoria, codigo='CAF-001', nombre='Latte', precio=2500, stock=20)
+        self.cliente = User.objects.create_user('ana', first_name='Camila')
+        self.pedido = self.crear_pedido()
+        self.client.force_login(User.objects.create_user('jefa', is_staff=True))
+
+    def reloj(self, momento):
+        return patch('django.utils.timezone.now', return_value=momento)
+
+    def crear_pedido(self, momento=INGRESO, **datos):
+        with self.reloj(momento):
+            pedido = Pedido.objects.create(
+                cliente=self.cliente, **{'hora_retiro': time(13, 0), **datos})
+        DetallePedido.objects.create(
+            pedido=pedido, producto=self.latte, cantidad=2, precio_unitario=2500)
+        pedido.recalcular_total()
+        return pedido
+
+    def listados(self, **parametros):
+        respuesta = self.client.get(reverse('pedidos_dia'), parametros)
+        self.assertEqual(respuesta.status_code, 200)
+        return list(respuesta.context['pedidos'])
+
+    def avanzar(self, estado, pedido=None):
+        url = reverse('pedido_avanzar', args=[(pedido or self.pedido).pk])
+        return self.client.post(url, {'estado': estado}, follow=True)
+
+    def estado(self):
+        self.pedido.refresh_from_db()
+        return self.pedido.estado
+
+    def test_muestra_el_detalle_de_cada_pedido(self):
+        respuesta = self.client.get(reverse('pedidos_dia'))
+        for texto in [f'Pedido #{self.pedido.pk}', 'Camila', '13:00', 'Latte', '$5.000',
+                      'Pendiente', 'Pasar a En preparación']:
+            self.assertContains(respuesta, texto)
+
+    def test_solo_los_pedidos_de_hoy_en_hora_de_chile(self):
+        # 23:30 del día anterior en Chile ya es "hoy" en UTC.
+        self.crear_pedido(INGRESO - timedelta(hours=12, minutes=30))
+        temprano = self.crear_pedido(INGRESO - timedelta(hours=11), hora_retiro=time(9, 0))
+        tarde = self.crear_pedido(INGRESO + timedelta(hours=11), hora_retiro=time(17, 0))
+        self.assertEqual(self.listados(), [temprano, self.pedido, tarde])
+
+    def test_filtra_por_estado(self):
+        listo = self.crear_pedido(estado='LISTO')
+        self.assertEqual(self.listados(estado='LISTO'), [listo])
+        self.assertEqual(self.listados(estado='PENDIENTE'), [self.pedido])
+        self.assertEqual(self.listados(estado='ENTREGADO'), [])
+        self.assertEqual(len(self.listados(estado='inventado')), 2)
+
+    def test_avanza_en_orden_hasta_entregado(self):
+        for estado, nombre in [('EN_PREPARACION', 'En preparación'), ('LISTO', 'Listo'),
+                               ('ENTREGADO', 'Entregado')]:
+            respuesta = self.avanzar(estado)
+            self.assertContains(respuesta, f'ahora está: {nombre}.')
+            self.assertEqual(self.estado(), estado)
+        self.assertNotContains(
+            self.client.get(reverse('pedidos_dia')),
+            reverse('pedido_avanzar', args=[self.pedido.pk]))
+
+    def test_no_salta_ni_retrocede_estados(self):
+        casos = [
+            ('PENDIENTE', ['LISTO', 'ENTREGADO', 'PENDIENTE', 'CANCELADO', 'x', '']),
+            ('LISTO', ['PENDIENTE', 'EN_PREPARACION', 'LISTO', 'CANCELADO']),
+            ('ENTREGADO', ['PENDIENTE', 'LISTO', 'ENTREGADO']),
+            ('CANCELADO', ['PENDIENTE', 'EN_PREPARACION', 'LISTO', 'ENTREGADO']),
+        ]
+        for actual, destinos in casos:
+            for destino in destinos:
+                with self.subTest(actual=actual, destino=destino):
+                    Pedido.objects.filter(pk=self.pedido.pk).update(estado=actual)
+                    respuesta = self.avanzar(destino)
+                    self.assertContains(respuesta, 'solo puede avanzar al estado siguiente')
+                    self.assertEqual(self.estado(), actual)
+
+    def test_repetir_la_solicitud_no_avanza_dos_estados(self):
+        self.avanzar('EN_PREPARACION')
+        self.avanzar('EN_PREPARACION')
+        self.assertEqual(self.estado(), 'EN_PREPARACION')
+
+    def test_una_copia_desactualizada_no_pisa_una_cancelacion(self):
+        copia = Pedido.objects.get(pk=self.pedido.pk)
+        services.cancelar_pedido(self.pedido)
+        with self.assertRaisesMessage(services.ErrorPedido, 'cambió de estado'):
+            services.avanzar_pedido(copia, 'EN_PREPARACION')
+        self.assertEqual(self.estado(), 'CANCELADO')
+
+    def test_no_avanza_pedidos_de_otro_dia(self):
+        ayer = self.crear_pedido(INGRESO - timedelta(days=1))
+        url = reverse('pedido_avanzar', args=[ayer.pk])
+        self.assertEqual(self.client.post(url, {'estado': 'EN_PREPARACION'}).status_code, 404)
+
+    def test_no_avanza_con_un_enlace(self):
+        url = reverse('pedido_avanzar', args=[self.pedido.pk])
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertEqual(self.estado(), 'PENDIENTE')
+
+    def test_un_cliente_no_ve_ni_avanza(self):
+        self.client.force_login(self.cliente)
+        self.assertEqual(self.client.get(reverse('pedidos_dia')).status_code, 403)
+        self.assertEqual(self.avanzar('EN_PREPARACION').status_code, 403)
+        self.assertEqual(self.estado(), 'PENDIENTE')

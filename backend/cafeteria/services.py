@@ -84,3 +84,9 @@ def cancelar_pedido(pedido):
     for detalle in pedido.detalles.all():
         Producto.objects.filter(pk=detalle.producto_id).update(
             stock=F('stock') + detalle.cantidad)
+
+
+def avanzar_pedido(pedido, nuevo_estado):
+    if pedido.siguiente_estado is None or nuevo_estado != pedido.siguiente_estado:
+        raise ErrorPedido('El pedido solo puede avanzar al estado siguiente.')
+    _cambiar_estado(pedido, pedido.estado, nuevo_estado)

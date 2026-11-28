@@ -53,6 +53,13 @@ class Pedido(models.Model):
         ENTREGADO = 'ENTREGADO', 'Entregado'
         CANCELADO = 'CANCELADO', 'Cancelado'
 
+    # Cada estado solo puede avanzar al siguiente de esta tabla.
+    SIGUIENTE = {
+        Estado.PENDIENTE: Estado.EN_PREPARACION,
+        Estado.EN_PREPARACION: Estado.LISTO,
+        Estado.LISTO: Estado.ENTREGADO,
+    }
+
     cliente = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='pedidos')
     fecha = models.DateTimeField(auto_now_add=True)
@@ -66,6 +73,14 @@ class Pedido(models.Model):
 
     def __str__(self):
         return f'Pedido #{self.pk} · {self.cliente} · {self.get_estado_display()}'
+
+    @property
+    def siguiente_estado(self):
+        return self.SIGUIENTE.get(self.estado)
+
+    @property
+    def siguiente_estado_nombre(self):
+        return self.siguiente_estado.label if self.siguiente_estado else ''
 
     def recalcular_total(self):
         self.total = sum(d.subtotal for d in self.detalles.all())

@@ -1,0 +1,27 @@
+{% extends "cafeteria/base.html" %}
+{% block contenido %}
+<h1>Pedidos del día</h1>
+<form method="get" class="filtros">
+  <select name="estado" aria-label="Estado">
+    <option value="">Todos los estados</option>
+    {% for valor, nombre in estados %}<option value="{{ valor }}" {% if valor == estado %}selected{% endif %}>{{ nombre }}</option>{% endfor %}
+  </select>
+  <button>Filtrar</button>
+</form>
+{% for pedido in pedidos %}
+<article class="tarjeta">
+  <h2>Pedido #{{ pedido.pk }} · {{ pedido.get_estado_display }}</h2>
+  <p>{{ pedido.cliente.first_name|default:pedido.cliente.username }} · Retiro a las {{ pedido.hora_retiro|time:"H:i" }}</p>
+  {% include "cafeteria/_detalle_pedido.html" %}
+  {% if pedido.siguiente_estado %}
+  <form method="post" action="{% url 'pedido_avanzar' pedido.pk %}">
+    {% csrf_token %}
+    <input type="hidden" name="estado" value="{{ pedido.siguiente_estado }}">
+    <button>Pasar a {{ pedido.siguiente_estado_nombre }}</button>
+  </form>
+  {% endif %}
+</article>
+{% empty %}
+<p>No hay pedidos para mostrar.</p>
+{% endfor %}
+{% endblock %}
