@@ -1,0 +1,9 @@
+{% extends "cafeteria/base.html" %}
+{% block contenido %}
+<h1>{{ titulo }}</h1>
+<form method="post" class="tarjeta" novalidate>
+  {% csrf_token %}
+  {{ form.as_p }}
+  <button>Guardar</button> <a href="{{ volver }}">Volver</a>
+</form>
+{% endblock %}

@@ -1,0 +1,10 @@
+{% extends "cafeteria/base.html" %}
+{% block contenido %}
+<h1>{{ categoria.nombre }}</h1>
+<dl>
+  <dt>Descripción</dt><dd>{{ categoria.descripcion|default:"Sin descripción" }}</dd>
+  <dt>Activa</dt><dd>{{ categoria.activa|yesno:"Sí,No" }}</dd>
+  <dt>Productos</dt><dd>{{ categoria.productos.count }}</dd>
+</dl>
+<p><a href="{% url 'categoria_editar' categoria.pk %}">Editar</a> · <a href="{% url 'categoria_eliminar' categoria.pk %}">Eliminar…</a> · <a href="{% url 'categoria_lista' %}">Volver</a></p>
+{% endblock %}

@@ -1,0 +1,9 @@
+{% extends "cafeteria/base.html" %}
+{% block contenido %}
+<h1>Confirmar eliminación</h1>
+<form method="post" class="tarjeta">
+  {% csrf_token %}
+  <p>¿Seguro que quieres eliminar «{{ object }}»? Esta acción no se puede deshacer.</p>
+  <button class="peligro">Sí, eliminar</button> <a href="{{ volver }}">Cancelar</a>
+</form>
+{% endblock %}

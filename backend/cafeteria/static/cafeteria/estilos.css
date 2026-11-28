@@ -6,8 +6,9 @@ header a { color: #fff; margin-right: 1rem; }
 .sesion { margin-left: auto; display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
 .sesion button { background: #fff; color: var(--marca); }
 main { max-width: 960px; margin: 0 auto; padding: 1rem; }
-button { background: var(--marca); color: #fff; border: 0; border-radius: 6px; padding: .5rem .9rem; font: inherit; cursor: pointer; }
-input, select { font: inherit; padding: .45rem; border: 1px solid var(--borde); border-radius: 6px; max-width: 100%; }
+button, .boton { background: var(--marca); color: #fff; border: 0; border-radius: 6px; padding: .5rem .9rem; font: inherit; cursor: pointer; text-decoration: none; display: inline-block; }
+button.peligro { background: #a4161a; }
+input, select, textarea { font: inherit; padding: .45rem; border: 1px solid var(--borde); border-radius: 6px; max-width: 100%; }
 .tarjeta { background: #fff; border: 1px solid var(--borde); border-radius: 10px; padding: 1rem; margin-bottom: 1rem; }
 .mensaje { padding: .6rem .9rem; border-radius: 6px; }
 .mensaje.success { background: #e3f4e6; color: #14532d; }
@@ -18,3 +19,8 @@ input, select { font: inherit; padding: .45rem; border: 1px solid var(--borde); 
 .tarjeta h2 { font-size: 1.05rem; margin-top: 0; }
 .precio { font-weight: 700; }
 .agotado { color: #a4161a; font-weight: 700; }
+.tabla { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; background: #fff; }
+th, td { border-bottom: 1px solid var(--borde); padding: .5rem; text-align: left; }
+.helptext { display: block; font-size: .85rem; color: #6b5d59; }
+dt { font-weight: 700; }

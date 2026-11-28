@@ -1,7 +1,13 @@
+from django.contrib import messages
+from django.contrib.messages.views import SuccessMessageMixin
+from django.db.models import ProtectedError
 from django.shortcuts import redirect, render
+from django.urls import reverse_lazy
+from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
+from .forms import CategoriaForm
 from .models import Categoria, Producto
-from .permisos import solo_cliente, solo_encargado
+from .permisos import SoloEncargadoMixin, solo_cliente, solo_encargado
 
 
 def inicio(request):
@@ -34,3 +40,65 @@ def catalogo(request):
 @solo_encargado
 def inicio_encargado(request):
     return render(request, 'cafeteria/inicio_encargado.html')
+
+
+# --- Gestión del catálogo ---
+
+class FormularioMixin(SoloEncargadoMixin, SuccessMessageMixin):
+    template_name = 'cafeteria/formulario.html'
+
+    def form_invalid(self, form):
+        messages.error(self.request, 'No se guardó. Revisa los errores del formulario.')
+        return super().form_invalid(form)
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(volver=self.success_url, **kwargs)
+
+
+class EliminarMixin(SoloEncargadoMixin, DeleteView):
+    """GET pide confirmación; solo POST elimina."""
+    template_name = 'cafeteria/confirmar_eliminar.html'
+    mensaje_protegido = ''
+
+    def form_valid(self, form):
+        nombre = str(self.object)
+        try:
+            self.object.delete()
+        except ProtectedError:
+            messages.error(self.request, self.mensaje_protegido)
+        else:
+            messages.success(self.request, f'Se eliminó «{nombre}».')
+        return redirect(self.success_url)
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(volver=self.success_url, **kwargs)
+
+
+class CategoriaLista(SoloEncargadoMixin, ListView):
+    model = Categoria
+
+
+class CategoriaDetalle(SoloEncargadoMixin, DetailView):
+    model = Categoria
+
+
+class CategoriaCrear(FormularioMixin, CreateView):
+    model = Categoria
+    form_class = CategoriaForm
+    success_url = reverse_lazy('categoria_lista')
+    success_message = 'Categoría «%(nombre)s» creada.'
+    extra_context = {'titulo': 'Nueva categoría'}
+
+
+class CategoriaEditar(FormularioMixin, UpdateView):
+    model = Categoria
+    form_class = CategoriaForm
+    success_url = reverse_lazy('categoria_lista')
+    success_message = 'Categoría «%(nombre)s» actualizada.'
+    extra_context = {'titulo': 'Editar categoría'}
+
+
+class CategoriaEliminar(EliminarMixin):
+    model = Categoria
+    success_url = reverse_lazy('categoria_lista')
+    mensaje_protegido = 'No se puede eliminar la categoría porque tiene productos.'

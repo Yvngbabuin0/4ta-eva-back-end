@@ -10,4 +10,9 @@ urlpatterns = [
     path('salir/', LogoutView.as_view(), name='logout'),
     path('catalogo/', views.catalogo, name='catalogo'),
     path('encargado/', views.inicio_encargado, name='inicio_encargado'),
+    path('encargado/categorias/', views.CategoriaLista.as_view(), name='categoria_lista'),
+    path('encargado/categorias/nueva/', views.CategoriaCrear.as_view(), name='categoria_crear'),
+    path('encargado/categorias/<int:pk>/', views.CategoriaDetalle.as_view(), name='categoria_detalle'),
+    path('encargado/categorias/<int:pk>/editar/', views.CategoriaEditar.as_view(), name='categoria_editar'),
+    path('encargado/categorias/<int:pk>/eliminar/', views.CategoriaEliminar.as_view(), name='categoria_eliminar'),
 ]

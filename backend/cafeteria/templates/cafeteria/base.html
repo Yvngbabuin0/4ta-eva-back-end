@@ -13,6 +13,7 @@
     <nav>
       {% if user.is_staff %}
         <a href="{% url 'inicio_encargado' %}">Inicio</a>
+        <a href="{% url 'categoria_lista' %}">Categorías</a>
       {% else %}
         <a href="{% url 'catalogo' %}">Catálogo</a>
       {% endif %}

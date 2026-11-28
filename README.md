@@ -38,6 +38,9 @@ Hay dos roles: **cliente** y **encargado** (`is_staff`). Cada uno accede solo a 
 El cliente ve en el catálogo los productos disponibles de categorías activas, con búsqueda
 por nombre y filtro por categoría.
 
+El encargado gestiona las categorías desde la aplicación. Eliminar pide confirmación, y una
+categoría con productos no se puede eliminar.
+
 ## Django Admin
 
 Está en <http://127.0.0.1:8000/admin/>. Desde la carpeta `backend`, crea un superusuario:
