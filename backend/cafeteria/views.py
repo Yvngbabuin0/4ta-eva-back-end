@@ -7,7 +7,7 @@ from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
 from . import carrito, services
-from .forms import CategoriaForm, ProductoForm
+from .forms import CategoriaForm, ConfirmarPedidoForm, ProductoForm
 from .models import Categoria, Producto
 from .permisos import SoloEncargadoMixin, solo_cliente, solo_encargado
 
@@ -47,10 +47,12 @@ def inicio_encargado(request):
 # --- Carrito ---
 
 @solo_cliente
-def ver_carrito(request):
+def ver_carrito(request, form=None):
     lineas = carrito.lineas(request)
     return render(request, 'cafeteria/carrito.html', {
-        'lineas': lineas, 'total': sum(linea['subtotal'] for linea in lineas)})
+        'lineas': lineas, 'total': sum(linea['subtotal'] for linea in lineas),
+        'form': form or ConfirmarPedidoForm(),
+    })
 
 
 @require_POST
@@ -91,6 +93,28 @@ def vaciar_carrito(request):
     carrito.vaciar(request)
     messages.success(request, 'Carrito vaciado.')
     return redirect('carrito')
+
+
+@require_POST
+@solo_cliente
+def confirmar_pedido(request):
+    form = ConfirmarPedidoForm(request.POST)
+    if form.is_valid():
+        cantidades = {int(k): v for k, v in carrito.leer(request).items()}
+        try:
+            pedido = services.crear_pedido(
+                request.user, form.cleaned_data['hora_retiro'],
+                form.cleaned_data['observacion'], cantidades)
+        except services.ErrorPedido as error:
+            messages.error(request, str(error))
+        else:
+            carrito.vaciar(request)
+            messages.success(request, f'Pedido #{pedido.pk} confirmado.')
+            return redirect('catalogo')
+    else:
+        messages.error(request, 'Revisa los datos del pedido.')
+    # Se muestra el carrito conservando lo que escribió el cliente.
+    return ver_carrito(request, form=form)
 
 
 # --- Gestión del catálogo ---

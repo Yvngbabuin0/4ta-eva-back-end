@@ -23,6 +23,13 @@
 </table></div>
 <p class="precio">Total: {{ total|clp }}</p>
 <form method="post" action="{% url 'carrito_vaciar' %}">{% csrf_token %}<button>Vaciar carrito</button></form>
+
+<h2>Confirmar pedido</h2>
+<form method="post" action="{% url 'carrito_confirmar' %}" class="tarjeta">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <button>Confirmar pedido</button>
+</form>
 {% else %}
 <p>Tu carrito está vacío. <a href="{% url 'catalogo' %}">Ver catálogo</a></p>
 {% endif %}

@@ -47,6 +47,9 @@ categoría y disponibilidad.
 El cliente arma su pedido en un carrito guardado en su sesión. Cada cantidad está limitada por
 el stock y el carrito admite hasta 10 unidades en total.
 
+Al confirmar se indica una hora de retiro del mismo día, entre las 08:00 y las 18:00 y con al
+menos 20 minutos de anticipación. Si falta stock no se crea el pedido ni se descuenta nada.
+
 ## Django Admin
 
 Está en <http://127.0.0.1:8000/admin/>. Desde la carpeta `backend`, crea un superusuario:

@@ -10,6 +10,7 @@ from django.db.models import ProtectedError
 from django.test import TestCase
 from django.urls import reverse
 
+from . import services
 from .models import Categoria, DetallePedido, Pedido, Producto
 from .templatetags.formato import clp
 
@@ -564,3 +565,130 @@ class Carrito(TestCase):
         self.assertEqual(self.client.get(reverse('carrito')).status_code, 403)
         url = reverse('carrito_agregar', args=[self.latte.pk])
         self.assertEqual(self.client.post(url, {'cantidad': 1}).status_code, 403)
+
+
+class ConfirmacionDePedido(TestCase):
+    """Todas las pruebas ocurren a las 12:00, hora de Chile."""
+
+    def setUp(self):
+        reloj = patch('django.utils.timezone.now', return_value=INGRESO)
+        reloj.start()
+        self.addCleanup(reloj.stop)
+        self.categoria = Categoria.objects.create(nombre='Cafés')
+        self.latte = Producto.objects.create(
+            categoria=self.categoria, codigo='CAF-001', nombre='Latte', precio=2500, stock=20)
+        self.pan = Producto.objects.create(
+            categoria=self.categoria, codigo='CAF-002', nombre='Medialuna', precio=1200, stock=3)
+        self.cliente = User.objects.create_user('ana')
+        self.client.force_login(self.cliente)
+
+    def llenar_carrito(self, **cantidades):
+        for nombre, cantidad in cantidades.items():
+            self.client.post(
+                reverse('carrito_agregar', args=[getattr(self, nombre).pk]),
+                {'cantidad': cantidad})
+
+    def confirmar(self, hora='13:00', observacion=''):
+        return self.client.post(
+            reverse('carrito_confirmar'),
+            {'hora_retiro': hora, 'observacion': observacion}, follow=True)
+
+    def stock(self):
+        return [Producto.objects.get(pk=p.pk).stock for p in (self.latte, self.pan)]
+
+    def assertNoSeCreoNada(self):
+        self.assertFalse(Pedido.objects.exists())
+        self.assertFalse(DetallePedido.objects.exists())
+
+    def test_crea_el_pedido_descuenta_stock_y_vacia_el_carrito(self):
+        self.llenar_carrito(latte=2, pan=1)
+        respuesta = self.confirmar(observacion='Sin azúcar')
+        pedido = Pedido.objects.get()
+        self.assertEqual(
+            (pedido.cliente, pedido.estado, pedido.total, pedido.observacion, pedido.hora_retiro),
+            (self.cliente, 'PENDIENTE', 6200, 'Sin azúcar', time(13, 0)))
+        self.assertEqual(
+            sorted(pedido.detalles.values_list('cantidad', 'precio_unitario', 'subtotal')),
+            [(1, 1200, 1200), (2, 2500, 5000)])
+        self.assertEqual(self.stock(), [18, 2])
+        self.assertNotIn('carrito', self.client.session)
+        self.assertContains(respuesta, f'Pedido #{pedido.pk} confirmado.')
+        self.assertContains(respuesta, 'Carrito (0)')
+
+    def test_usa_el_precio_vigente_al_confirmar(self):
+        self.llenar_carrito(latte=2)
+        Producto.objects.filter(pk=self.latte.pk).update(precio=3000)
+        self.confirmar()
+        self.assertEqual(Pedido.objects.get().total, 6000)
+
+    def test_sin_stock_no_se_crea_nada_e_informa_el_producto(self):
+        self.llenar_carrito(latte=2, pan=3)
+        Producto.objects.filter(pk=self.pan.pk).update(stock=1)
+        respuesta = self.confirmar()
+        self.assertContains(respuesta, 'No hay stock suficiente de «Medialuna»')
+        self.assertNoSeCreoNada()
+        self.assertEqual(self.stock(), [20, 1])
+        self.assertEqual(sum(self.client.session['carrito'].values()), 5)
+
+    def test_si_el_stock_cambia_durante_la_compra_se_revierte_todo(self):
+        crear_original = Pedido.objects.create
+
+        def otra_compra_se_adelanta(**datos):
+            Producto.objects.filter(pk=self.pan.pk).update(stock=0)
+            return crear_original(**datos)
+
+        with patch.object(Pedido.objects, 'create', side_effect=otra_compra_se_adelanta):
+            with self.assertRaisesMessage(services.ErrorPedido, 'Medialuna'):
+                services.crear_pedido(
+                    self.cliente, time(13, 0), '', {self.latte.pk: 2, self.pan.pk: 1})
+        self.assertNoSeCreoNada()
+        self.assertEqual(self.stock()[0], 20)
+
+    def test_un_producto_que_dejo_de_estar_disponible_impide_confirmar(self):
+        self.llenar_carrito(latte=1)
+        Categoria.objects.filter(pk=self.categoria.pk).update(activa=False)
+        self.assertContains(self.confirmar(), '«Latte» ya no está disponible.')
+        self.assertNoSeCreoNada()
+
+    def test_horas_de_retiro_rechazadas(self):
+        self.llenar_carrito(latte=1)
+        for hora in ['07:59', '18:01', '09:00', '12:00', '12:19', '', 'abc']:
+            with self.subTest(hora=hora):
+                respuesta = self.confirmar(hora)
+                self.assertIn('hora_retiro', respuesta.context['form'].errors)
+        self.assertNoSeCreoNada()
+        self.assertEqual(self.stock(), [20, 3])
+
+    def test_horas_de_retiro_en_los_limites(self):
+        for hora in [time(12, 20), time(18, 0)]:
+            with self.subTest(hora=hora):
+                services.validar_hora_retiro(hora)
+
+    def test_a_primera_hora_no_se_puede_retirar_antes_de_las_8(self):
+        temprano = INGRESO.replace(hour=6)
+        with patch('django.utils.timezone.now', return_value=temprano):
+            with self.assertRaisesMessage(services.ErrorPedido, 'entre las 08:00 y las 18:00'):
+                services.validar_hora_retiro(time(7, 59))
+            services.validar_hora_retiro(time(8, 0))
+
+    def test_las_reglas_se_cumplen_sin_pasar_por_la_pantalla(self):
+        for cantidades in [{}, {self.latte.pk: 11}, {self.latte.pk: 8, self.pan.pk: 3},
+                           {self.latte.pk: 0}, {999: 1}]:
+            with self.subTest(cantidades=cantidades):
+                with self.assertRaises(services.ErrorPedido):
+                    services.crear_pedido(self.cliente, time(13, 0), '', cantidades)
+        self.assertNoSeCreoNada()
+
+    def test_admite_exactamente_10_unidades(self):
+        services.crear_pedido(self.cliente, time(13, 0), '', {self.latte.pk: 10})
+        self.assertEqual(Pedido.objects.get().total, 25000)
+
+    def test_con_el_carrito_vacio_no_crea_un_pedido(self):
+        self.confirmar()
+        self.assertNoSeCreoNada()
+
+    def test_solo_el_cliente_confirma_y_solo_por_post(self):
+        self.assertEqual(self.client.get(reverse('carrito_confirmar')).status_code, 405)
+        self.client.force_login(User.objects.create_user('jefa', is_staff=True))
+        respuesta = self.client.post(reverse('carrito_confirmar'), {'hora_retiro': '13:00'})
+        self.assertEqual(respuesta.status_code, 403)
