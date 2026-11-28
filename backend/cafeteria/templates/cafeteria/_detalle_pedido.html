@@ -1,0 +1,9 @@
+{% load formato %}
+<div class="tabla"><table>
+  <tr><th>Producto</th><th>Cantidad</th><th>Precio unitario</th><th>Subtotal</th></tr>
+  {% for d in pedido.detalles.all %}
+  <tr><td>{{ d.producto.nombre }}</td><td>{{ d.cantidad }}</td><td>{{ d.precio_unitario|clp }}</td><td>{{ d.subtotal|clp }}</td></tr>
+  {% endfor %}
+</table></div>
+<p class="precio">Total: {{ pedido.total|clp }}</p>
+{% if pedido.observacion %}<p>Observación: {{ pedido.observacion }}</p>{% endif %}

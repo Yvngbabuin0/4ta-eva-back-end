@@ -110,11 +110,20 @@ def confirmar_pedido(request):
         else:
             carrito.vaciar(request)
             messages.success(request, f'Pedido #{pedido.pk} confirmado.')
-            return redirect('catalogo')
+            return redirect('mis_pedidos')
     else:
         messages.error(request, 'Revisa los datos del pedido.')
     # Se muestra el carrito conservando lo que escribió el cliente.
     return ver_carrito(request, form=form)
+
+
+# --- Seguimiento de pedidos ---
+
+@solo_cliente
+def mis_pedidos(request):
+    # Parte de los pedidos del usuario conectado: nunca incluye pedidos ajenos.
+    pedidos = request.user.pedidos.prefetch_related('detalles__producto')
+    return render(request, 'cafeteria/mis_pedidos.html', {'pedidos': pedidos})
 
 
 # --- Gestión del catálogo ---

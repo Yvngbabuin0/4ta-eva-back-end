@@ -1,0 +1,13 @@
+{% extends "cafeteria/base.html" %}
+{% block contenido %}
+<h1>Mis pedidos</h1>
+{% for pedido in pedidos %}
+<article class="tarjeta">
+  <h2>Pedido #{{ pedido.pk }} · {{ pedido.get_estado_display }}</h2>
+  <p>{{ pedido.fecha|date:"d/m/Y H:i" }} · Retiro a las {{ pedido.hora_retiro|time:"H:i" }}</p>
+  {% include "cafeteria/_detalle_pedido.html" %}
+</article>
+{% empty %}
+<p>Todavía no tienes pedidos.</p>
+{% endfor %}
+{% endblock %}

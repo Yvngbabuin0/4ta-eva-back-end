@@ -613,6 +613,7 @@ class ConfirmacionDePedido(TestCase):
         self.assertEqual(self.stock(), [18, 2])
         self.assertNotIn('carrito', self.client.session)
         self.assertContains(respuesta, f'Pedido #{pedido.pk} confirmado.')
+        self.assertEqual(respuesta.redirect_chain, [(reverse('mis_pedidos'), 302)])
         self.assertContains(respuesta, 'Carrito (0)')
 
     def test_usa_el_precio_vigente_al_confirmar(self):
@@ -692,3 +693,62 @@ class ConfirmacionDePedido(TestCase):
         self.client.force_login(User.objects.create_user('jefa', is_staff=True))
         respuesta = self.client.post(reverse('carrito_confirmar'), {'hora_retiro': '13:00'})
         self.assertEqual(respuesta.status_code, 403)
+
+
+class HistorialDelCliente(TestCase):
+    def setUp(self):
+        categoria = Categoria.objects.create(nombre='Cafés')
+        self.latte = Producto.objects.create(
+            categoria=categoria, codigo='CAF-001', nombre='Latte', precio=2500, stock=20)
+        self.cliente = User.objects.create_user('ana')
+        self.client.force_login(self.cliente)
+
+    def pedido(self, cliente, observacion='', estado='PENDIENTE'):
+        pedido = Pedido.objects.create(
+            cliente=cliente, hora_retiro=time(13, 30), observacion=observacion, estado=estado)
+        DetallePedido.objects.create(
+            pedido=pedido, producto=self.latte, cantidad=3, precio_unitario=2500)
+        pedido.recalcular_total()
+        return pedido
+
+    def historial(self):
+        return self.client.get(reverse('mis_pedidos'))
+
+    def test_muestra_estado_hora_detalle_total_y_observacion(self):
+        pedido = self.pedido(self.cliente, 'Sin azúcar', 'LISTO')
+        respuesta = self.historial()
+        for texto in [f'Pedido #{pedido.pk}', 'Listo', '13:30', 'Latte', '$2.500',
+                      '$7.500', 'Sin azúcar']:
+            self.assertContains(respuesta, texto)
+
+    def test_cada_cliente_ve_solo_sus_pedidos(self):
+        propio = self.pedido(self.cliente, 'es mio')
+        self.pedido(User.objects.create_user('beto'), 'es ajeno')
+        respuesta = self.historial()
+        self.assertEqual(list(respuesta.context['pedidos']), [propio])
+        self.assertNotContains(respuesta, 'es ajeno')
+
+    def test_conserva_el_precio_pagado(self):
+        self.pedido(self.cliente)
+        Producto.objects.filter(pk=self.latte.pk).update(precio=9000)
+        respuesta = self.historial()
+        self.assertContains(respuesta, '$7.500')
+        self.assertNotContains(respuesta, '$9.000')
+
+    def test_el_mas_reciente_aparece_primero(self):
+        with patch('django.utils.timezone.now', return_value=INGRESO):
+            antiguo = self.pedido(self.cliente)
+        with patch('django.utils.timezone.now', return_value=INGRESO + timedelta(hours=1)):
+            reciente = self.pedido(self.cliente)
+        self.assertEqual(list(self.historial().context['pedidos']), [reciente, antiguo])
+
+    def test_sin_pedidos_lo_informa(self):
+        self.assertContains(self.historial(), 'Todavía no tienes pedidos.')
+
+    def test_el_menu_enlaza_al_historial(self):
+        self.assertContains(
+            self.client.get(reverse('catalogo')), f'href="{reverse("mis_pedidos")}"')
+
+    def test_el_encargado_no_entra_al_historial_de_clientes(self):
+        self.client.force_login(User.objects.create_user('jefa', is_staff=True))
+        self.assertEqual(self.historial().status_code, 403)
