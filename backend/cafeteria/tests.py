@@ -1,6 +1,9 @@
 from datetime import time
+from io import StringIO
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
+from django.core.management import CommandError, call_command
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.test import TestCase
@@ -109,3 +112,34 @@ class Admin(TestCase):
             reverse('admin:cafeteria_pedido_delete', args=[self.pedido.pk]), {'post': 'yes'})
         self.assertFalse(Pedido.objects.exists())
         self.assertFalse(DetallePedido.objects.exists())
+
+
+@patch.dict('os.environ', {'DEMO_PASSWORD': 'solo-para-pruebas'})
+class DatosDePrueba(TestCase):
+    def cargar(self):
+        call_command('cargar_datos', verbosity=0, stdout=StringIO())
+
+    def test_carga_lo_que_pide_el_requerimiento(self):
+        self.cargar()
+        self.assertEqual(Categoria.objects.count(), 4)
+        self.assertEqual(Producto.objects.count(), 20)
+        self.assertTrue(Producto.objects.filter(stock=0).exists())
+        self.assertTrue(Producto.objects.filter(disponible=False).exists())
+        self.assertEqual(
+            sorted(User.objects.values_list('username', 'is_staff')),
+            [('cliente1', False), ('cliente2', False), ('encargado', True)])
+        self.assertTrue(User.objects.get(username='cliente1').check_password('solo-para-pruebas'))
+
+    def test_se_puede_repetir_sin_duplicar_ni_pisar_cambios(self):
+        self.cargar()
+        Producto.objects.filter(codigo='CAF-001').update(stock=7)
+        self.cargar()
+        self.assertEqual((Categoria.objects.count(), Producto.objects.count(),
+                          User.objects.count()), (4, 20, 3))
+        self.assertEqual(Producto.objects.get(codigo='CAF-001').stock, 7)
+
+    def test_sin_contrasena_no_carga_nada(self):
+        with patch.dict('os.environ', {'DEMO_PASSWORD': ''}):
+            with self.assertRaisesMessage(CommandError, 'DEMO_PASSWORD'):
+                self.cargar()
+        self.assertFalse(Categoria.objects.exists() or User.objects.exists())

@@ -9,8 +9,9 @@ Desde la carpeta `backend`:
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-Copy-Item .env.example .env   # solo la primera vez; completa SECRET_KEY
+Copy-Item .env.example .env   # solo la primera vez; completa SECRET_KEY y DEMO_PASSWORD
 .\.venv\Scripts\python.exe manage.py migrate
+.\.venv\Scripts\python.exe manage.py cargar_datos
 .\.venv\Scripts\python.exe manage.py runserver
 ```
 
@@ -21,6 +22,12 @@ Para generar una `SECRET_KEY`:
 ```powershell
 python -c "import secrets; print(secrets.token_urlsafe(50))"
 ```
+
+## Datos de prueba
+
+`cargar_datos` crea 4 categorías, 20 productos (uno sin stock y uno no disponible) y los
+usuarios `encargado`, `cliente1` y `cliente2`. Los tres usan la contraseña definida en
+`DEMO_PASSWORD`. Se puede ejecutar varias veces sin duplicar datos.
 
 ## Django Admin
 
