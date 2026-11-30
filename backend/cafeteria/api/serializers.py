@@ -1,7 +1,8 @@
 from django.contrib.auth.models import User
 from rest_framework import serializers
 
-from ..models import Categoria, Producto
+from .. import services
+from ..models import Categoria, DetallePedido, Pedido, Producto
 
 
 class UsuarioActualSerializer(serializers.ModelSerializer):
@@ -45,3 +46,53 @@ class FiltrosDeProductoSerializer(serializers.Serializer):
     disponible = serializers.ChoiceField(
         choices=['true', 'false'], required=False,
         error_messages={'invalid_choice': 'Usa «true» o «false».'})
+
+
+class DetallePedidoSerializer(serializers.ModelSerializer):
+    producto_nombre = serializers.CharField(source='producto.nombre', read_only=True)
+
+    class Meta:
+        model = DetallePedido
+        fields = ['producto', 'producto_nombre', 'cantidad', 'precio_unitario', 'subtotal']
+
+
+class PedidoSerializer(serializers.ModelSerializer):
+    """Respuesta con el pedido completo. Solo lectura."""
+    cliente = serializers.CharField(source='cliente.username')
+    estado_nombre = serializers.CharField(source='get_estado_display')
+    detalles = DetallePedidoSerializer(many=True)
+
+    class Meta:
+        model = Pedido
+        fields = ['id', 'cliente', 'fecha', 'hora_retiro', 'estado', 'estado_nombre',
+                  'total', 'observacion', 'detalles']
+        read_only_fields = fields
+
+
+class LineaDePedidoSerializer(serializers.Serializer):
+    producto = serializers.PrimaryKeyRelatedField(queryset=Producto.objects.all())
+    cantidad = serializers.IntegerField(min_value=1, max_value=services.MAXIMO_UNIDADES)
+
+
+class CrearPedidoSerializer(serializers.Serializer):
+    """Datos que envía el cliente. Cliente, precios, total y estado los pone el servidor."""
+    hora_retiro = serializers.TimeField()
+    observacion = serializers.CharField(required=False, allow_blank=True, max_length=500)
+    productos = LineaDePedidoSerializer(many=True, allow_empty=False)
+
+    def validate_hora_retiro(self, hora):
+        try:
+            services.validar_hora_retiro(hora)
+        except services.ErrorPedido as error:
+            raise serializers.ValidationError(str(error))
+        return hora
+
+    def validate_productos(self, lineas):
+        ids = [linea['producto'].pk for linea in lineas]
+        if len(ids) != len(set(ids)):
+            raise serializers.ValidationError(
+                'Cada producto debe aparecer una sola vez; indica su cantidad total.')
+        if sum(linea['cantidad'] for linea in lineas) > services.MAXIMO_UNIDADES:
+            raise serializers.ValidationError(
+                f'Un pedido no puede tener más de {services.MAXIMO_UNIDADES} unidades.')
+        return lineas

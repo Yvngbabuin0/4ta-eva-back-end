@@ -49,6 +49,21 @@ La lista admite estos parámetros, que se pueden combinar:
 
 Un valor con formato inválido responde 400 indicando el parámetro.
 
+### Pedidos
+
+El cliente crea un pedido con `POST /api/pedidos/`:
+
+```json
+{"hora_retiro": "13:00", "observacion": "Sin azúcar",
+ "productos": [{"producto": 1, "cantidad": 2}, {"producto": 5, "cantidad": 1}]}
+```
+
+La hora debe estar entre las 08:00 y las 18:00, con al menos 20 minutos de anticipación, y el
+pedido admite hasta 10 unidades. Es todo o nada: si un producto no tiene stock suficiente no se
+crea el pedido. Si se crea, queda Pendiente con el precio vigente y el total, se descuenta el
+stock y la respuesta es 201 con el pedido y su detalle. El cliente, los precios, el total y el
+estado los calcula el servidor. Los errores responden 400; el encargado recibe 403.
+
 ## Ejecutar en local (Windows, PowerShell)
 
 Desde la carpeta `backend`:

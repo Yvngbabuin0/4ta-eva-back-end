@@ -1,14 +1,16 @@
 from django.db.models import ProtectedError, Q
 from rest_framework import status
 from rest_framework.generics import RetrieveAPIView
+from rest_framework.mixins import CreateModelMixin
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.viewsets import ModelViewSet
+from rest_framework.viewsets import GenericViewSet, ModelViewSet
 
-from ..models import Categoria, Producto
-from .permissions import SoloEncargadoModifica
-from .serializers import (CategoriaSerializer, FiltrosDeProductoSerializer, ProductoSerializer,
-                          UsuarioActualSerializer)
+from .. import services
+from ..models import Categoria, Pedido, Producto
+from .permissions import SoloCliente, SoloEncargadoModifica
+from .serializers import (CategoriaSerializer, CrearPedidoSerializer, FiltrosDeProductoSerializer,
+                          PedidoSerializer, ProductoSerializer, UsuarioActualSerializer)
 
 
 class UsuarioActual(RetrieveAPIView):
@@ -77,3 +79,23 @@ class ProductoViewSet(BorradoProtegidoMixin, ModelViewSet):
         if 'disponible' in datos:
             productos = productos.filter(disponible=datos['disponible'] == 'true')
         return productos
+
+
+class PedidoViewSet(CreateModelMixin, GenericViewSet):
+    queryset = Pedido.objects.select_related('cliente').prefetch_related('detalles__producto')
+    serializer_class = PedidoSerializer
+    permission_classes = [IsAuthenticated, SoloCliente]
+
+    def create(self, request, *args, **kwargs):
+        entrada = CrearPedidoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        datos = entrada.validated_data
+        try:
+            # Reglas de la Evaluación N°3: todo o nada, precio vigente y descuento de stock.
+            pedido = services.crear_pedido(
+                request.user, datos['hora_retiro'], datos.get('observacion', ''),
+                {linea['producto'].pk: linea['cantidad'] for linea in datos['productos']})
+        except services.ErrorPedido as error:
+            return Response({'detail': str(error)}, status=status.HTTP_400_BAD_REQUEST)
+        pedido = self.get_queryset().get(pk=pedido.pk)
+        return Response(PedidoSerializer(pedido).data, status=status.HTTP_201_CREATED)

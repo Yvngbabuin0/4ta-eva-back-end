@@ -957,7 +957,7 @@ class ConfiguracionDeLaApi(TestCase):
         self.assertEqual(respuesta['Content-Type'], 'application/json')
         self.assertEqual(respuesta.json(), {
             recurso: f'http://testserver/api/{recurso}/'
-            for recurso in ['categorias', 'productos']})
+            for recurso in ['categorias', 'productos', 'pedidos']})
 
     def test_una_ruta_inexistente_responde_404(self):
         self.assertEqual(self.client.get('/api/no-existe/').status_code, 404)
@@ -1620,3 +1620,151 @@ class ApiFiltrosDeProductos(PruebaDeApi):
         producto = Producto.objects.get(codigo='CAF-001')
         url = f'{self.LISTA}{producto.pk}/?q=zzz&disponible=quizas'
         self.assertEqual(self.pedir('get', url).status_code, 200)
+
+
+class ApiCrearPedido(PruebaDeApi):
+    """Todas las pruebas ocurren a las 12:00, hora de Chile."""
+    LISTA = '/api/pedidos/'
+
+    def setUp(self):
+        super().setUp()
+        reloj = patch('django.utils.timezone.now', return_value=INGRESO)
+        reloj.start()
+        self.addCleanup(reloj.stop)
+        self.cliente = User.objects.create_user('ana')
+        categoria = Categoria.objects.create(nombre='Cafés')
+        self.latte = Producto.objects.create(
+            categoria=categoria, codigo='CAF-001', nombre='Latte', precio=2500, stock=20)
+        self.pan = Producto.objects.create(
+            categoria=categoria, codigo='CAF-002', nombre='Medialuna', precio=1200, stock=3)
+
+    def pedido(self, **cambios):
+        return {'hora_retiro': '13:00', 'observacion': 'Sin azúcar',
+                'productos': [{'producto': self.latte.pk, 'cantidad': 2},
+                              {'producto': self.pan.pk, 'cantidad': 1}], **cambios}
+
+    def crear(self, datos, usuario=None):
+        return self.pedir('post', self.LISTA, datos, usuario=usuario or self.cliente)
+
+    def stock(self):
+        return [Producto.objects.get(pk=p.pk).stock for p in (self.latte, self.pan)]
+
+    def assertNoSeCreoNada(self):
+        self.assertFalse(Pedido.objects.exists())
+        self.assertEqual(self.stock(), [20, 3])
+
+    def test_crea_el_pedido_y_responde_201_con_su_detalle(self):
+        respuesta = self.crear(self.pedido())
+        self.assertEqual(respuesta.status_code, 201)
+        datos = respuesta.json()
+        pedido = Pedido.objects.get()
+        self.assertEqual(datos['id'], pedido.pk)
+        self.assertEqual(
+            {k: datos[k] for k in ['cliente', 'hora_retiro', 'estado', 'estado_nombre',
+                                   'total', 'observacion']},
+            {'cliente': 'ana', 'hora_retiro': '13:00:00', 'estado': 'PENDIENTE',
+             'estado_nombre': 'Pendiente', 'total': 6200, 'observacion': 'Sin azúcar'})
+        self.assertEqual(sorted(datos['detalles'], key=lambda d: d['producto']), [
+            {'producto': self.latte.pk, 'producto_nombre': 'Latte', 'cantidad': 2,
+             'precio_unitario': 2500, 'subtotal': 5000},
+            {'producto': self.pan.pk, 'producto_nombre': 'Medialuna', 'cantidad': 1,
+             'precio_unitario': 1200, 'subtotal': 1200}])
+        self.assertEqual(pedido.cliente, self.cliente)
+        self.assertEqual(self.stock(), [18, 2])
+
+    def test_la_observacion_es_opcional(self):
+        datos = self.pedido()
+        del datos['observacion']
+        self.assertEqual(self.crear(datos).json()['observacion'], '')
+
+    def test_el_servidor_ignora_cliente_precios_total_y_estado_enviados(self):
+        otro = User.objects.create_user('beto')
+        respuesta = self.crear(self.pedido(
+            cliente=otro.pk, total=1, estado='ENTREGADO',
+            productos=[{'producto': self.latte.pk, 'cantidad': 2, 'precio_unitario': 1,
+                        'subtotal': 1}]))
+        self.assertEqual(respuesta.status_code, 201)
+        pedido = Pedido.objects.get()
+        self.assertEqual((pedido.cliente, pedido.estado, pedido.total),
+                         (self.cliente, 'PENDIENTE', 5000))
+        self.assertEqual(pedido.detalles.get().precio_unitario, 2500)
+
+    def test_usa_el_precio_vigente(self):
+        Producto.objects.filter(pk=self.latte.pk).update(precio=3000)
+        self.assertEqual(self.crear(self.pedido()).json()['total'], 7200)
+
+    def test_admite_exactamente_10_unidades(self):
+        respuesta = self.crear(self.pedido(productos=[
+            {'producto': self.latte.pk, 'cantidad': 8}, {'producto': self.pan.pk, 'cantidad': 2}]))
+        self.assertEqual(respuesta.status_code, 201)
+
+    def test_hora_invalida_responde_400_en_hora_retiro(self):
+        for hora in ['07:59', '18:01', '09:00', '12:19', '', 'abc', None]:
+            with self.subTest(hora=hora):
+                respuesta = self.crear(self.pedido(hora_retiro=hora))
+                self.assertEqual(respuesta.status_code, 400)
+                self.assertEqual(list(respuesta.json()), ['hora_retiro'])
+        datos = self.pedido()
+        del datos['hora_retiro']
+        self.assertEqual(list(self.crear(datos).json()), ['hora_retiro'])
+        self.assertNoSeCreoNada()
+
+    def test_horas_en_los_limites_se_aceptan(self):
+        for hora in ['12:20', '18:00']:
+            with self.subTest(hora=hora):
+                self.assertEqual(self.crear(self.pedido(
+                    hora_retiro=hora, productos=[{'producto': self.latte.pk, 'cantidad': 1}]
+                )).status_code, 201)
+
+    def test_productos_invalidos_responden_400_en_productos(self):
+        latte = self.latte.pk
+        casos = [
+            [], None, 'latte',
+            [{'producto': latte, 'cantidad': 1}, {'producto': latte, 'cantidad': 1}],
+            [{'producto': latte, 'cantidad': 8}, {'producto': self.pan.pk, 'cantidad': 3}],
+            [{'producto': latte, 'cantidad': 11}],
+            [{'producto': latte, 'cantidad': 0}],
+            [{'producto': latte, 'cantidad': -1}],
+            [{'producto': latte, 'cantidad': 'dos'}],
+            [{'producto': latte}],
+            [{'producto': 999, 'cantidad': 1}],
+            [{'producto': 'abc', 'cantidad': 1}],
+        ]
+        for productos in casos:
+            with self.subTest(productos=productos):
+                respuesta = self.crear(self.pedido(productos=productos))
+                self.assertEqual(respuesta.status_code, 400)
+                self.assertEqual(list(respuesta.json()), ['productos'])
+        self.assertNoSeCreoNada()
+
+    def test_sin_stock_no_crea_nada_e_informa_el_producto(self):
+        respuesta = self.crear(self.pedido(productos=[
+            {'producto': self.latte.pk, 'cantidad': 2}, {'producto': self.pan.pk, 'cantidad': 4}]))
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn('No hay stock suficiente de «Medialuna»', respuesta.json()['detail'])
+        self.assertNoSeCreoNada()
+
+    def test_un_producto_oculto_o_agotado_impide_el_pedido(self):
+        casos = [
+            ('no disponible', {'disponible': False}, 'ya no está disponible'),
+            ('agotado', {'stock': 0}, 'No hay stock suficiente'),
+        ]
+        for caso, cambios, mensaje in casos:
+            with self.subTest(caso=caso):
+                Producto.objects.filter(pk=self.pan.pk).update(**cambios)
+                respuesta = self.crear(self.pedido())
+                self.assertEqual(respuesta.status_code, 400)
+                self.assertIn(mensaje, respuesta.json()['detail'])
+                Producto.objects.filter(pk=self.pan.pk).update(disponible=True, stock=3)
+        self.assertNoSeCreoNada()
+
+    def test_el_encargado_no_crea_pedidos_y_recibe_403(self):
+        respuesta = self.crear(self.pedido(), usuario=self.encargado)
+        self.assertEqual(respuesta.status_code, 403)
+        self.assertNoSeCreoNada()
+
+    def test_sin_token_responde_401(self):
+        respuesta = self.client.post(
+            self.LISTA, self.pedido(), content_type='application/json')
+        self.assertEqual(respuesta.status_code, 401)
+        self.assertNoSeCreoNada()

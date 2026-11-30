@@ -8,3 +8,11 @@ class SoloEncargadoModifica(BasePermission):
 
     def has_permission(self, request, view):
         return request.method in SAFE_METHODS or request.user.is_staff
+
+
+class SoloCliente(BasePermission):
+    """Las acciones del cliente (por ejemplo, hacer un pedido) no son del encargado."""
+    message = 'Esta acción es solo para clientes.'
+
+    def has_permission(self, request, view):
+        return not request.user.is_staff
