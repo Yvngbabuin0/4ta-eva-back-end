@@ -84,6 +84,19 @@ Los estados avanzan en orden: `PENDIENTE`, `EN_PREPARACION`, `LISTO` y `ENTREGAD
 retroceder ni saltarse ninguno. Cada pedido indica su `siguiente_estado` (null si ya no avanza).
 El cliente recibe 403.
 
+## Front end (React)
+
+La aplicación React está en `frontend/`. Desde esa carpeta, con la API funcionando:
+
+```powershell
+npm install
+Copy-Item .env.example .env   # solo la primera vez; VITE_API_URL apunta a la API
+npm run dev
+```
+
+Queda en <http://localhost:5173/>. Guarda los tokens en el navegador, los envía en cada petición
+y renueva el de acceso cuando vence; si no puede, vuelve a la pantalla de inicio de sesión.
+
 ## Ejecutar en local (Windows, PowerShell)
 
 Desde la carpeta `backend`:

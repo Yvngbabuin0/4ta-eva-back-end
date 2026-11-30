@@ -1,0 +1,50 @@
+:root {
+  --marca: #7a3e48;
+  --fondo: #fbf7f4;
+  --superficie: #fff;
+  --texto: #2b2220;
+  --borde: #e4d9d2;
+  --error-fondo: #fde8e8;
+  --error-texto: #7f1d1d;
+  --info-fondo: #eef2f7;
+  --info-texto: #1e3a5f;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+  color: var(--texto);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fondo); }
+
+.contenido { max-width: 960px; margin: 0 auto; padding: 1rem; }
+.angosto { max-width: 420px; }
+
+.tarjeta {
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  padding: 1rem;
+}
+.formulario { display: grid; gap: .9rem; }
+.formulario label { display: grid; gap: .3rem; font-weight: 600; }
+
+input, select, textarea, button { font: inherit; }
+input, select, textarea {
+  padding: .5rem;
+  border: 1px solid var(--borde);
+  border-radius: 6px;
+  width: 100%;
+}
+button {
+  background: var(--marca);
+  color: #fff;
+  border: 0;
+  border-radius: 6px;
+  padding: .55rem 1rem;
+  cursor: pointer;
+}
+button:disabled { opacity: .6; cursor: progress; }
+
+.mensaje { padding: .6rem .9rem; border-radius: 6px; }
+.mensaje.error { background: var(--error-fondo); color: var(--error-texto); }
+.mensaje.info { background: var(--info-fondo); color: var(--info-texto); }
