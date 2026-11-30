@@ -1,6 +1,7 @@
 """Configuración de Cafetería Fiores."""
 
 import os
+from datetime import timedelta
 from pathlib import Path
 
 import dj_database_url
@@ -138,6 +139,18 @@ SESSION_COOKIE_AGE = 30 * 60  # la sesión expira a los 30 minutos
 
 # API REST
 REST_FRAMEWORK = {
+    # La API solo se autentica con el token; la cookie de las páginas Django no sirve aquí.
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
+    ],
+    # Todo endpoint exige un token válido, salvo que declare otra cosa.
+    'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions.IsAuthenticated'],
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 10,
+}
+
+SIMPLE_JWT = {
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=30),
+    # Renovar no entrega otro token de refresco: pasado un día hay que volver a ingresar.
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=1),
 }

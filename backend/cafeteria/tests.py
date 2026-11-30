@@ -17,6 +17,7 @@ from django.urls import reverse
 from rest_framework.request import Request
 from rest_framework.settings import api_settings
 from rest_framework.test import APIRequestFactory
+from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from . import services
 from .models import Categoria, DetallePedido, Pedido, Producto
@@ -949,8 +950,9 @@ class PedidosDelEncargado(TestCase):
 
 class ConfiguracionDeLaApi(TestCase):
     def test_la_raiz_esta_bajo_api_y_responde_json(self):
-        # Sin sesión: la API no debe redirigir a la página HTML de ingreso.
-        respuesta = self.client.get('/api/', HTTP_ACCEPT='application/json')
+        token = AccessToken.for_user(User.objects.create_user('ana'))
+        respuesta = self.client.get(
+            '/api/', HTTP_ACCEPT='application/json', HTTP_AUTHORIZATION=f'Bearer {token}')
         self.assertEqual(respuesta.status_code, 200)
         self.assertEqual(respuesta['Content-Type'], 'application/json')
         self.assertEqual(respuesta.json(), {})
@@ -1046,3 +1048,103 @@ class Cors(TestCase):
     def test_solo_se_aplica_a_la_api(self):
         respuesta = self.client.get('/ingresar/', HTTP_ORIGIN='https://front.example')
         self.assertNotIn(self.PERMITIDO, respuesta.headers)
+
+
+class AutenticacionJwt(TestCase):
+    CLAVE = 'clave-de-prueba'
+
+    def setUp(self):
+        self.usuario = User.objects.create_user('ana', password=self.CLAVE)
+
+    def ingresar(self, usuario='ana', clave=CLAVE):
+        return self.client.post(
+            reverse('api_login'), {'username': usuario, 'password': clave},
+            content_type='application/json')
+
+    def renovar(self, token):
+        return self.client.post(
+            reverse('api_refresh'), {'refresh': str(token)}, content_type='application/json')
+
+    def pedir_raiz(self, token=None, tipo='Bearer'):
+        extra = {'HTTP_AUTHORIZATION': f'{tipo} {token}'} if token is not None else {}
+        return self.client.get('/api/', HTTP_ACCEPT='application/json', **extra)
+
+    def test_el_ingreso_entrega_token_de_acceso_y_de_refresco(self):
+        respuesta = self.ingresar()
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(set(respuesta.json()), {'access', 'refresh'})
+        self.assertEqual(self.pedir_raiz(respuesta.json()['access']).status_code, 200)
+
+    def test_credenciales_incorrectas_responden_401_sin_tokens(self):
+        for usuario, clave in [('ana', 'otra'), ('nadie', self.CLAVE)]:
+            with self.subTest(usuario=usuario):
+                respuesta = self.ingresar(usuario, clave)
+                self.assertEqual(respuesta.status_code, 401)
+                self.assertNotIn('access', respuesta.json())
+
+    def test_un_usuario_desactivado_no_ingresa_ni_usa_su_token(self):
+        tokens = self.ingresar().json()
+        User.objects.filter(pk=self.usuario.pk).update(is_active=False)
+        self.assertEqual(self.ingresar().status_code, 401)
+        self.assertEqual(self.pedir_raiz(tokens['access']).status_code, 401)
+        self.assertEqual(self.renovar(tokens['refresh']).status_code, 401)
+
+    def test_faltan_datos_responde_400_indicando_el_campo(self):
+        respuesta = self.client.post(reverse('api_login'), {}, content_type='application/json')
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertEqual(set(respuesta.json()), {'username', 'password'})
+
+    def test_el_token_de_acceso_dura_30_minutos_y_el_de_refresco_un_dia(self):
+        tokens = self.ingresar().json()
+        for clase, nombre, segundos in [(AccessToken, 'access', 30 * 60),
+                                        (RefreshToken, 'refresh', 24 * 60 * 60)]:
+            datos = clase(tokens[nombre])
+            self.assertEqual(datos['exp'] - datos['iat'], segundos)
+
+    def test_refrescar_entrega_solo_un_nuevo_token_de_acceso(self):
+        tokens = self.ingresar().json()
+        respuesta = self.renovar(tokens['refresh'])
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(set(respuesta.json()), {'access'})
+        self.assertEqual(self.pedir_raiz(respuesta.json()['access']).status_code, 200)
+
+    def test_no_refresca_con_un_token_vencido_alterado_o_de_acceso(self):
+        vencido = RefreshToken.for_user(self.usuario)
+        vencido.set_exp(lifetime=-timedelta(seconds=1))
+        valido = str(RefreshToken.for_user(self.usuario))
+        for caso, token in [('vencido', vencido), ('alterado', valido[:-4] + 'abcd'),
+                            ('de acceso', AccessToken.for_user(self.usuario)),
+                            ('texto', 'no-es-un-token')]:
+            with self.subTest(caso=caso):
+                self.assertEqual(self.renovar(token).status_code, 401)
+
+    def test_sin_un_token_de_acceso_valido_responde_401(self):
+        vencido = AccessToken.for_user(self.usuario)
+        vencido.set_exp(lifetime=-timedelta(seconds=1))
+        valido = str(AccessToken.for_user(self.usuario))
+        casos = [
+            ('sin token', None, 'Bearer'), ('vencido', vencido, 'Bearer'),
+            ('alterado', valido[:-4] + 'abcd', 'Bearer'), ('texto', 'abc', 'Bearer'),
+            ('de refresco', RefreshToken.for_user(self.usuario), 'Bearer'),
+            ('otro tipo', valido, 'Token'),
+        ]
+        for caso, token, tipo in casos:
+            with self.subTest(caso=caso):
+                respuesta = self.pedir_raiz(token, tipo)
+                self.assertEqual(respuesta.status_code, 401)
+                self.assertIn('Bearer', respuesta.headers['WWW-Authenticate'])
+
+    def test_la_sesion_de_las_paginas_no_da_acceso_a_la_api(self):
+        self.client.login(username='ana', password=self.CLAVE)
+        self.assertEqual(self.pedir_raiz().status_code, 401)
+
+    def test_el_ingreso_funciona_aunque_se_envie_un_token_vencido(self):
+        vencido = AccessToken.for_user(self.usuario)
+        vencido.set_exp(lifetime=-timedelta(seconds=1))
+        respuesta = self.client.post(
+            reverse('api_login'), {'username': 'ana', 'password': self.CLAVE},
+            content_type='application/json', HTTP_AUTHORIZATION=f'Bearer {vencido}')
+        self.assertEqual(respuesta.status_code, 200)
+
+    def test_el_ingreso_solo_acepta_post(self):
+        self.assertEqual(self.client.get(reverse('api_login')).status_code, 405)

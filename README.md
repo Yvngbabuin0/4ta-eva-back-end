@@ -5,6 +5,16 @@ Aplicación web de pedidos para la cafetería, hecha con Django.
 La API REST (Django REST Framework) está en construcción bajo el prefijo `/api/`. Sus listas
 se entregan paginadas, con 10 elementos por página.
 
+### Autenticación de la API
+
+| Endpoint | Envía | Recibe |
+|---|---|---|
+| `POST /api/auth/login/` | `username`, `password` | `access` y `refresh` |
+| `POST /api/auth/refresh/` | `refresh` | un nuevo `access` |
+
+Los demás endpoints exigen el encabezado `Authorization: Bearer <access>` y sin un token
+válido responden 401. El token de acceso dura 30 minutos y el de refresco, 1 día.
+
 ## Ejecutar en local (Windows, PowerShell)
 
 Desde la carpeta `backend`:
