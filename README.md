@@ -72,6 +72,18 @@ estado los calcula el servidor. Los errores responden 400; el encargado recibe 4
 
 Los pedidos no se editan ni eliminan por estas rutas (405). El encargado recibe 403.
 
+### Pedidos del día (encargado)
+
+| Método y ruta | Acción | Respuestas |
+|---|---|---|
+| `GET /api/encargado/pedidos/` | Pedidos de hoy, por hora de retiro. Filtro opcional `?estado=PENDIENTE` | 200, 400 si el estado no existe |
+| `GET /api/encargado/pedidos/{id}/` | Ver un pedido de hoy | 200, 404 |
+| `POST /api/encargado/pedidos/{id}/avanzar/` | Avanzar al estado siguiente, enviando `{"estado": "EN_PREPARACION"}` | 200, 400, 404, 409 si no es el siguiente |
+
+Los estados avanzan en orden: `PENDIENTE`, `EN_PREPARACION`, `LISTO` y `ENTREGADO`, sin
+retroceder ni saltarse ninguno. Cada pedido indica su `siguiente_estado` (null si ya no avanza).
+El cliente recibe 403.
+
 ## Ejecutar en local (Windows, PowerShell)
 
 Desde la carpeta `backend`:

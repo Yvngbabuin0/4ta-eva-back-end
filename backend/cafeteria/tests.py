@@ -957,7 +957,7 @@ class ConfiguracionDeLaApi(TestCase):
         self.assertEqual(respuesta['Content-Type'], 'application/json')
         self.assertEqual(respuesta.json(), {
             recurso: f'http://testserver/api/{recurso}/'
-            for recurso in ['categorias', 'productos', 'pedidos']})
+            for recurso in ['categorias', 'productos', 'pedidos', 'encargado/pedidos']})
 
     def test_una_ruta_inexistente_responde_404(self):
         self.assertEqual(self.client.get('/api/no-existe/').status_code, 404)
@@ -1930,3 +1930,160 @@ class ApiCancelarPedido(PruebaDeApi):
         respuesta = self.client.post(f'/api/pedidos/{self.pedido.pk}/cancelar/')
         self.assertEqual(respuesta.status_code, 401)
         self.assertSituacion('PENDIENTE', [17, 0])
+
+
+class ApiPedidosDelDia(PruebaDeApi):
+    """Todas las pruebas ocurren el 27/11 a las 12:00, hora de Chile."""
+    LISTA = '/api/encargado/pedidos/'
+
+    def setUp(self):
+        super().setUp()
+        reloj = patch('django.utils.timezone.now', return_value=INGRESO)
+        reloj.start()
+        self.addCleanup(reloj.stop)
+        self.cliente = User.objects.create_user('ana', first_name='Camila')
+        categoria = Categoria.objects.create(nombre='Cafés')
+        self.latte = Producto.objects.create(
+            categoria=categoria, codigo='CAF-001', nombre='Latte', precio=2500, stock=20)
+        self.pedido = self.crear_pedido()
+
+    def crear_pedido(self, momento=INGRESO, **datos):
+        with patch('django.utils.timezone.now', return_value=momento):
+            pedido = Pedido.objects.create(
+                cliente=self.cliente, **{'hora_retiro': time(13, 0), **datos})
+        DetallePedido.objects.create(
+            pedido=pedido, producto=self.latte, cantidad=2, precio_unitario=2500)
+        pedido.recalcular_total()
+        return pedido
+
+    def ids(self, usuario=None, **parametros):
+        url = self.LISTA + ('?' + '&'.join(f'{k}={v}' for k, v in parametros.items())
+                            if parametros else '')
+        respuesta = self.pedir('get', url, usuario=usuario)
+        self.assertEqual(respuesta.status_code, 200)
+        return [p['id'] for p in respuesta.json()['results']]
+
+    def avanzar(self, estado, pedido=None, usuario=None):
+        datos = {} if estado is None else {'estado': estado}
+        url = f'{self.LISTA}{(pedido or self.pedido).pk}/avanzar/'
+        return self.pedir('post', url, datos, usuario=usuario)
+
+    def estado(self):
+        self.pedido.refresh_from_db()
+        return self.pedido.estado
+
+    def test_lista_los_pedidos_de_hoy_con_cliente_detalle_y_siguiente_estado(self):
+        respuesta = self.pedir('get', self.LISTA)
+        self.assertEqual(respuesta.json()['count'], 1)
+        datos = respuesta.json()['results'][0]
+        self.assertEqual(
+            {k: datos[k] for k in ['id', 'cliente', 'cliente_nombre', 'hora_retiro', 'estado',
+                                   'siguiente_estado', 'total']},
+            {'id': self.pedido.pk, 'cliente': 'ana', 'cliente_nombre': 'Camila',
+             'hora_retiro': '13:00:00', 'estado': 'PENDIENTE',
+             'siguiente_estado': 'EN_PREPARACION', 'total': 5000})
+        self.assertEqual(datos['detalles'][0]['producto_nombre'], 'Latte')
+
+    def test_solo_hoy_en_hora_de_chile_ordenados_por_hora_de_retiro(self):
+        # 23:30 del día anterior en Chile ya es "hoy" en UTC.
+        self.crear_pedido(INGRESO - timedelta(hours=12, minutes=30))
+        self.crear_pedido(INGRESO - timedelta(days=1))
+        temprano = self.crear_pedido(INGRESO - timedelta(hours=11), hora_retiro=time(9, 0))
+        tarde = self.crear_pedido(INGRESO + timedelta(hours=11), hora_retiro=time(17, 0))
+        self.assertEqual(self.ids(), [temprano.pk, self.pedido.pk, tarde.pk])
+
+    def test_filtra_por_estado(self):
+        listo = self.crear_pedido(estado='LISTO')
+        self.assertEqual(self.ids(estado='LISTO'), [listo.pk])
+        self.assertEqual(self.ids(estado='PENDIENTE'), [self.pedido.pk])
+        self.assertEqual(self.ids(estado='ENTREGADO'), [])
+        self.assertEqual(len(self.ids(estado='')), 2)
+
+    def test_un_estado_inexistente_responde_400(self):
+        for valor in ['listo', 'OTRO', '1']:
+            with self.subTest(valor=valor):
+                respuesta = self.pedir('get', f'{self.LISTA}?estado={valor}')
+                self.assertEqual(respuesta.status_code, 400)
+                self.assertEqual(list(respuesta.json()), ['estado'])
+
+    def test_se_pagina_de_a_10(self):
+        for minutos in range(11):
+            self.crear_pedido(hora_retiro=time(14, minutos))
+        primera = self.pedir('get', self.LISTA).json()
+        self.assertEqual((primera['count'], len(primera['results'])), (12, 10))
+        self.assertEqual(len(self.pedir('get', primera['next']).json()['results']), 2)
+
+    def test_ver_un_pedido_de_hoy_y_404_si_es_de_otro_dia(self):
+        ayer = self.crear_pedido(INGRESO - timedelta(days=1))
+        self.assertEqual(self.pedir('get', f'{self.LISTA}{self.pedido.pk}/').status_code, 200)
+        for pk in [ayer.pk, 999]:
+            self.assertEqual(self.pedir('get', f'{self.LISTA}{pk}/').status_code, 404)
+
+    def test_avanza_en_orden_hasta_entregado(self):
+        for estado, siguiente in [('EN_PREPARACION', 'LISTO'), ('LISTO', 'ENTREGADO'),
+                                  ('ENTREGADO', None)]:
+            respuesta = self.avanzar(estado)
+            self.assertEqual(respuesta.status_code, 200)
+            self.assertEqual(
+                (respuesta.json()['estado'], respuesta.json()['siguiente_estado']),
+                (estado, siguiente))
+            self.assertEqual(self.estado(), estado)
+
+    def test_no_salta_ni_retrocede_y_responde_409(self):
+        casos = [
+            ('PENDIENTE', ['LISTO', 'ENTREGADO', 'PENDIENTE', 'CANCELADO']),
+            ('LISTO', ['PENDIENTE', 'EN_PREPARACION', 'LISTO', 'CANCELADO']),
+            ('ENTREGADO', ['PENDIENTE', 'LISTO', 'ENTREGADO']),
+            ('CANCELADO', ['PENDIENTE', 'EN_PREPARACION', 'LISTO', 'ENTREGADO']),
+        ]
+        for actual, destinos in casos:
+            for destino in destinos:
+                with self.subTest(actual=actual, destino=destino):
+                    Pedido.objects.filter(pk=self.pedido.pk).update(estado=actual)
+                    respuesta = self.avanzar(destino)
+                    self.assertEqual(respuesta.status_code, 409)
+                    self.assertIn('estado siguiente', respuesta.json()['detail'])
+                    self.assertEqual(self.estado(), actual)
+
+    def test_repetir_la_solicitud_no_avanza_dos_estados(self):
+        self.assertEqual(self.avanzar('EN_PREPARACION').status_code, 200)
+        self.assertEqual(self.avanzar('EN_PREPARACION').status_code, 409)
+        self.assertEqual(self.estado(), 'EN_PREPARACION')
+
+    def test_un_estado_faltante_o_invalido_responde_400(self):
+        for estado in [None, '', 'en preparación', 'OTRO']:
+            with self.subTest(estado=estado):
+                respuesta = self.avanzar(estado)
+                self.assertEqual(respuesta.status_code, 400)
+                self.assertEqual(list(respuesta.json()), ['estado'])
+        self.assertEqual(self.estado(), 'PENDIENTE')
+
+    def test_no_avanza_pedidos_de_otro_dia(self):
+        ayer = self.crear_pedido(INGRESO - timedelta(days=1))
+        self.assertEqual(self.avanzar('EN_PREPARACION', ayer).status_code, 404)
+        ayer.refresh_from_db()
+        self.assertEqual(ayer.estado, 'PENDIENTE')
+
+    def test_no_se_modifica_por_otras_rutas_ni_metodos(self):
+        detalle = f'{self.LISTA}{self.pedido.pk}/'
+        for metodo, url in [('get', detalle + 'avanzar/'), ('put', detalle),
+                            ('patch', detalle), ('delete', detalle), ('post', self.LISTA)]:
+            with self.subTest(metodo=metodo, url=url):
+                respuesta = self.pedir(metodo, url, {'estado': 'ENTREGADO'})
+                self.assertEqual(respuesta.status_code, 405)
+        self.assertEqual(self.estado(), 'PENDIENTE')
+
+    def test_un_cliente_recibe_403(self):
+        detalle = f'{self.LISTA}{self.pedido.pk}/'
+        for metodo, url in [('get', self.LISTA), ('get', detalle), ('post', detalle + 'avanzar/')]:
+            with self.subTest(url=url):
+                respuesta = self.pedir(metodo, url, {'estado': 'EN_PREPARACION'},
+                                       usuario=self.cliente)
+                self.assertEqual(respuesta.status_code, 403)
+        self.assertEqual(self.estado(), 'PENDIENTE')
+
+    def test_sin_token_responde_401(self):
+        for metodo, url in [('get', self.LISTA),
+                            ('post', f'{self.LISTA}{self.pedido.pk}/avanzar/')]:
+            with self.subTest(url=url):
+                self.assertEqual(getattr(self.client, metodo)(url).status_code, 401)

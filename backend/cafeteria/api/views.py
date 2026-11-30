@@ -1,4 +1,5 @@
 from django.db.models import ProtectedError, Q
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.generics import RetrieveAPIView
@@ -9,9 +10,10 @@ from rest_framework.viewsets import GenericViewSet, ModelViewSet
 
 from .. import services
 from ..models import Categoria, Pedido, Producto
-from .permissions import SoloCliente, SoloEncargadoModifica
-from .serializers import (CategoriaSerializer, CrearPedidoSerializer, FiltrosDeProductoSerializer,
-                          PedidoSerializer, ProductoSerializer, UsuarioActualSerializer)
+from .permissions import SoloCliente, SoloEncargado, SoloEncargadoModifica
+from .serializers import (AvanzarPedidoSerializer, CategoriaSerializer, CrearPedidoSerializer,
+                          FiltroDeEstadoSerializer, FiltrosDeProductoSerializer, PedidoSerializer,
+                          ProductoSerializer, UsuarioActualSerializer)
 
 
 class UsuarioActual(RetrieveAPIView):
@@ -115,5 +117,40 @@ class PedidoViewSet(CreateModelMixin, ListModelMixin, RetrieveModelMixin, Generi
             services.cancelar_pedido(pedido)
         except services.ErrorPedido as error:
             # El pedido existe, pero su estado actual no permite cancelarlo.
+            return Response({'detail': str(error)}, status=status.HTTP_409_CONFLICT)
+        return Response(PedidoSerializer(self.get_object()).data)
+
+
+class PedidoDelDiaViewSet(ListModelMixin, RetrieveModelMixin, GenericViewSet):
+    """Pedidos de hoy (hora de Chile) para el encargado, y el avance de su estado."""
+    serializer_class = PedidoSerializer
+    permission_classes = [IsAuthenticated, SoloEncargado]
+
+    def get_queryset(self):
+        # Un pedido de otro día responde 404, también al intentar avanzarlo.
+        return (Pedido.objects.filter(fecha__date=timezone.localdate())
+                .select_related('cliente').prefetch_related('detalles__producto')
+                .order_by('hora_retiro', 'fecha', 'id'))
+
+    def filter_queryset(self, queryset):
+        pedidos = super().filter_queryset(queryset)
+        if self.action != 'list':
+            return pedidos
+        filtro = FiltroDeEstadoSerializer(data={
+            k: v for k, v in self.request.query_params.items() if k == 'estado' and v.strip()})
+        filtro.is_valid(raise_exception=True)
+        if 'estado' in filtro.validated_data:
+            pedidos = pedidos.filter(estado=filtro.validated_data['estado'])
+        return pedidos
+
+    @action(detail=True, methods=['post'])
+    def avanzar(self, request, pk=None):
+        """Avanza al estado indicado, solo si es el siguiente: sin saltos ni retrocesos."""
+        pedido = self.get_object()
+        entrada = AvanzarPedidoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        try:
+            services.avanzar_pedido(pedido, entrada.validated_data['estado'])
+        except services.ErrorPedido as error:
             return Response({'detail': str(error)}, status=status.HTTP_409_CONFLICT)
         return Response(PedidoSerializer(self.get_object()).data)

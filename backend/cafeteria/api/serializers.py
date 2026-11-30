@@ -59,13 +59,16 @@ class DetallePedidoSerializer(serializers.ModelSerializer):
 class PedidoSerializer(serializers.ModelSerializer):
     """Respuesta con el pedido completo. Solo lectura."""
     cliente = serializers.CharField(source='cliente.username')
+    cliente_nombre = serializers.CharField(source='cliente.first_name')
     estado_nombre = serializers.CharField(source='get_estado_display')
+    # Estado al que puede avanzar el pedido; null si ya no avanza.
+    siguiente_estado = serializers.CharField(allow_null=True)
     detalles = DetallePedidoSerializer(many=True)
 
     class Meta:
         model = Pedido
-        fields = ['id', 'cliente', 'fecha', 'hora_retiro', 'estado', 'estado_nombre',
-                  'total', 'observacion', 'detalles']
+        fields = ['id', 'cliente', 'cliente_nombre', 'fecha', 'hora_retiro', 'estado',
+                  'estado_nombre', 'siguiente_estado', 'total', 'observacion', 'detalles']
         read_only_fields = fields
 
 
@@ -96,3 +99,12 @@ class CrearPedidoSerializer(serializers.Serializer):
             raise serializers.ValidationError(
                 f'Un pedido no puede tener más de {services.MAXIMO_UNIDADES} unidades.')
         return lineas
+
+
+class FiltroDeEstadoSerializer(serializers.Serializer):
+    estado = serializers.ChoiceField(choices=Pedido.Estado.values, required=False)
+
+
+class AvanzarPedidoSerializer(serializers.Serializer):
+    """Estado al que el encargado quiere avanzar; debe ser el siguiente del pedido."""
+    estado = serializers.ChoiceField(choices=Pedido.Estado.values)

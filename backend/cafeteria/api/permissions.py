@@ -16,3 +16,10 @@ class SoloCliente(BasePermission):
 
     def has_permission(self, request, view):
         return not request.user.is_staff
+
+
+class SoloEncargado(BasePermission):
+    message = 'Esta acción es solo para el encargado.'
+
+    def has_permission(self, request, view):
+        return request.user.is_staff
