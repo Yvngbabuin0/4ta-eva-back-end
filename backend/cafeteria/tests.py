@@ -955,8 +955,9 @@ class ConfiguracionDeLaApi(TestCase):
             '/api/', HTTP_ACCEPT='application/json', HTTP_AUTHORIZATION=f'Bearer {token}')
         self.assertEqual(respuesta.status_code, 200)
         self.assertEqual(respuesta['Content-Type'], 'application/json')
-        self.assertEqual(
-            respuesta.json(), {'categorias': 'http://testserver/api/categorias/'})
+        self.assertEqual(respuesta.json(), {
+            recurso: f'http://testserver/api/{recurso}/'
+            for recurso in ['categorias', 'productos']})
 
     def test_una_ruta_inexistente_responde_404(self):
         self.assertEqual(self.client.get('/api/no-existe/').status_code, 404)
@@ -1377,3 +1378,157 @@ class PermisosDeCategorias(PruebaDeApi):
             with self.subTest(metodo=metodo):
                 respuesta = getattr(self.client, metodo)(self.url(self.activa))
                 self.assertEqual(respuesta.status_code, 401)
+
+
+class ApiProductos(PruebaDeApi):
+    LISTA = '/api/productos/'
+
+    def setUp(self):
+        super().setUp()
+        self.cliente = User.objects.create_user('ana')
+        self.categoria = Categoria.objects.create(nombre='Cafés')
+        self.producto = self.crear('CAF-001', 'Latte')
+        self.detalle = f'{self.LISTA}{self.producto.pk}/'
+
+    def crear(self, codigo, nombre, **extra):
+        datos = {'categoria': self.categoria, 'precio': 2500, 'stock': 5, **extra}
+        return Producto.objects.create(codigo=codigo, nombre=nombre, **datos)
+
+    def datos(self, **cambios):
+        return {'categoria': self.categoria.pk, 'codigo': 'CAF-002', 'nombre': 'Brownie',
+                'precio': 1900, 'stock': 3, 'disponible': True, **cambios}
+
+    def test_listar_responde_200_paginado_de_a_10_sin_repetidos(self):
+        for numero in range(2, 24):
+            self.crear(f'CAF-{numero:03d}', 'Mismo nombre')
+        url, codigos, largos = self.LISTA, [], []
+        while url:
+            respuesta = self.pedir('get', url)
+            self.assertEqual(respuesta.status_code, 200)
+            largos.append(len(respuesta.json()['results']))
+            codigos += [p['codigo'] for p in respuesta.json()['results']]
+            url = respuesta.json()['next']
+        self.assertEqual(largos, [10, 10, 3])
+        self.assertEqual(len(set(codigos)), 23)
+
+    def test_ver_detalle_responde_200_con_el_nombre_de_la_categoria(self):
+        respuesta = self.pedir('get', self.detalle)
+        self.assertEqual(respuesta.status_code, 200)
+        datos = respuesta.json()
+        self.assertTrue(datos.pop('creado'))
+        self.assertEqual(datos, {
+            'id': self.producto.pk, 'categoria': self.categoria.pk,
+            'categoria_nombre': 'Cafés', 'codigo': 'CAF-001', 'nombre': 'Latte',
+            'precio': 2500, 'stock': 5, 'disponible': True})
+
+    def test_crear_responde_201_e_ignora_los_campos_de_solo_lectura(self):
+        respuesta = self.pedir('post', self.LISTA, self.datos(
+            id=999, creado='2000-01-01T00:00:00Z', categoria_nombre='Otra'))
+        self.assertEqual(respuesta.status_code, 201)
+        self.assertNotEqual(respuesta.json()['id'], 999)
+        self.assertFalse(respuesta.json()['creado'].startswith('2000'))
+        self.assertEqual(respuesta.json()['categoria_nombre'], 'Cafés')
+        self.assertEqual(Producto.objects.count(), 2)
+
+    def test_editar_completo_y_parcial_responde_200(self):
+        respuesta = self.pedir('put', self.detalle, self.datos(codigo='CAF-001'))
+        self.assertEqual(respuesta.status_code, 200)
+        respuesta = self.pedir('patch', self.detalle, {'stock': 0})
+        self.assertEqual(respuesta.status_code, 200)
+        self.producto.refresh_from_db()
+        self.assertEqual(
+            (self.producto.nombre, self.producto.precio, self.producto.stock),
+            ('Brownie', 1900, 0))
+
+    def test_valores_invalidos_responden_400_indicando_el_campo(self):
+        casos = [
+            ('codigo', ['CAF-12', 'CAF-1234', 'caf-002', 'ABC-002', 'CAF-00A', 'CAF-001', '']),
+            ('precio', [99, 20001, -100, 100.5, 'caro', None]),
+            ('stock', [-1, 1.5, 'muchos', None, 10 ** 30]),
+            ('categoria', [999, 'abc', None]),
+            ('nombre', ['', 'x' * 101]),
+            ('disponible', ['quizás']),
+        ]
+        for campo, valores in casos:
+            for valor in valores:
+                for metodo, url in [('post', self.LISTA), ('patch', self.detalle)]:
+                    # Al editar, el producto puede conservar su propio código.
+                    if metodo == 'patch' and valor == 'CAF-001':
+                        continue
+                    with self.subTest(metodo=metodo, campo=campo, valor=valor):
+                        datos = self.datos(**{campo: valor}) if metodo == 'post' else {campo: valor}
+                        respuesta = self.pedir(metodo, url, datos)
+                        self.assertEqual(respuesta.status_code, 400)
+                        self.assertEqual(list(respuesta.json()), [campo])
+        self.assertEqual(
+            list(Producto.objects.values_list('codigo', 'nombre', 'precio', 'stock')),
+            [('CAF-001', 'Latte', 2500, 5)])
+
+    def test_crear_sin_datos_indica_los_campos_obligatorios(self):
+        respuesta = self.pedir('post', self.LISTA, {})
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertEqual(
+            set(respuesta.json()), {'categoria', 'codigo', 'nombre', 'precio', 'stock'})
+
+    def test_acepta_los_limites(self):
+        for codigo, precio in [('CAF-000', 100), ('CAF-999', 20000)]:
+            respuesta = self.pedir(
+                'post', self.LISTA, self.datos(codigo=codigo, precio=precio, stock=0))
+            self.assertEqual(respuesta.status_code, 201)
+
+    def test_eliminar_responde_204_sin_contenido(self):
+        respuesta = self.pedir('delete', self.detalle)
+        self.assertEqual((respuesta.status_code, respuesta.content), (204, b''))
+        self.assertFalse(Producto.objects.exists())
+
+    def test_eliminar_un_producto_pedido_responde_409_y_no_borra(self):
+        pedido = Pedido.objects.create(cliente=self.cliente, hora_retiro=time(13, 0))
+        DetallePedido.objects.create(
+            pedido=pedido, producto=self.producto, cantidad=1, precio_unitario=2500)
+        respuesta = self.pedir('delete', self.detalle)
+        self.assertEqual(respuesta.status_code, 409)
+        self.assertEqual(respuesta.json(), {
+            'detail': 'No se puede eliminar el producto porque figura en algún pedido.'})
+        self.assertTrue(Producto.objects.exists())
+        self.assertTrue(DetallePedido.objects.exists())
+
+    def test_un_producto_inexistente_responde_404(self):
+        for metodo in ['get', 'put', 'patch', 'delete']:
+            with self.subTest(metodo=metodo):
+                datos = self.datos() if metodo in ('put', 'patch') else None
+                self.assertEqual(
+                    self.pedir(metodo, self.LISTA + '999/', datos).status_code, 404)
+
+    def test_el_cliente_solo_ve_disponibles_de_categorias_activas(self):
+        inactiva = Categoria.objects.create(nombre='Temporada', activa=False)
+        agotado = self.crear('CAF-003', 'Mocaccino', stock=0)
+        ocultos = [self.crear('CAF-004', 'Frapé', disponible=False),
+                   self.crear('CAF-005', 'Pan de pascua', categoria=inactiva)]
+        respuesta = self.pedir('get', self.LISTA, usuario=self.cliente)
+        self.assertEqual(
+            [p['codigo'] for p in respuesta.json()['results']], ['CAF-001', 'CAF-003'])
+        self.assertEqual(respuesta.json()['count'], 2)
+        self.assertEqual(self.pedir(
+            'get', f'{self.LISTA}{agotado.pk}/', usuario=self.cliente).status_code, 200)
+        for producto in ocultos:
+            url = f'{self.LISTA}{producto.pk}/'
+            self.assertEqual(self.pedir('get', url, usuario=self.cliente).status_code, 404)
+            self.assertEqual(self.pedir('get', url).status_code, 200)
+        self.assertEqual(self.pedir('get', self.LISTA).json()['count'], 4)
+
+    def test_el_cliente_no_puede_modificar_y_recibe_403(self):
+        for metodo, url, datos in [
+            ('post', self.LISTA, self.datos()), ('put', self.detalle, self.datos()),
+            ('patch', self.detalle, {'precio': 100}), ('delete', self.detalle, None),
+        ]:
+            with self.subTest(metodo=metodo):
+                respuesta = self.pedir(metodo, url, datos, usuario=self.cliente)
+                self.assertEqual(respuesta.status_code, 403)
+        self.assertEqual(
+            list(Producto.objects.values_list('codigo', 'precio')), [('CAF-001', 2500)])
+
+    def test_sin_token_responde_401(self):
+        for metodo, url in [('get', self.LISTA), ('post', self.LISTA), ('delete', self.detalle)]:
+            with self.subTest(metodo=metodo):
+                self.assertEqual(getattr(self.client, metodo)(url).status_code, 401)
+        self.assertEqual(Producto.objects.count(), 1)

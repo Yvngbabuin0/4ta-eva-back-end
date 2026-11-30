@@ -5,9 +5,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
 
-from ..models import Categoria
+from ..models import Categoria, Producto
 from .permissions import SoloEncargadoModifica
-from .serializers import CategoriaSerializer, UsuarioActualSerializer
+from .serializers import CategoriaSerializer, ProductoSerializer, UsuarioActualSerializer
 
 
 class UsuarioActual(RetrieveAPIView):
@@ -42,3 +42,18 @@ class CategoriaViewSet(BorradoProtegidoMixin, ModelViewSet):
         if not self.request.user.is_staff:
             categorias = categorias.filter(activa=True)
         return categorias
+
+
+class ProductoViewSet(BorradoProtegidoMixin, ModelViewSet):
+    # El id desempata nombres iguales para que la paginación sea estable.
+    queryset = Producto.objects.select_related('categoria').order_by('nombre', 'id')
+    serializer_class = ProductoSerializer
+    permission_classes = [IsAuthenticated, SoloEncargadoModifica]
+    mensaje_protegido = 'No se puede eliminar el producto porque figura en algún pedido.'
+
+    def get_queryset(self):
+        productos = super().get_queryset()
+        # El cliente solo ve el catálogo vigente; los agotados se incluyen para marcarlos.
+        if not self.request.user.is_staff:
+            productos = productos.filter(disponible=True, categoria__activa=True)
+        return productos

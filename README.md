@@ -29,6 +29,16 @@ modificar recibe 403, y si pide una inactiva, 404.
 | `PUT` o `PATCH /api/categorias/{id}/` | Editar | 200, 400, 404 |
 | `DELETE /api/categorias/{id}/` | Eliminar | 204, 404, 409 si tiene productos |
 
+### Productos
+
+Mismos métodos y rutas bajo `/api/productos/`. Eliminar un producto que figura en un pedido
+responde 409. Datos: `categoria` (id), `codigo` (`CAF-000`, único), `nombre`, `precio`
+($100 a $20.000), `stock` (no negativo) y `disponible`. La respuesta agrega `id`,
+`categoria_nombre` y `creado`.
+
+El cliente solo puede leer, y ve los productos disponibles de categorías activas (incluidos
+los agotados). Los demás le responden 404.
+
 ## Ejecutar en local (Windows, PowerShell)
 
 Desde la carpeta `backend`:

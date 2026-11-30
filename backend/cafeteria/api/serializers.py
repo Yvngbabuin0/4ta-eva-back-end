@@ -1,7 +1,7 @@
 from django.contrib.auth.models import User
 from rest_framework import serializers
 
-from ..models import Categoria
+from ..models import Categoria, Producto
 
 
 class UsuarioActualSerializer(serializers.ModelSerializer):
@@ -23,3 +23,14 @@ class CategoriaSerializer(serializers.ModelSerializer):
     class Meta:
         model = Categoria
         fields = ['id', 'nombre', 'descripcion', 'activa']
+
+
+class ProductoSerializer(serializers.ModelSerializer):
+    # El formato del código, el rango del precio y el código único vienen del modelo.
+    categoria_nombre = serializers.CharField(source='categoria.nombre', read_only=True)
+
+    class Meta:
+        model = Producto
+        fields = ['id', 'categoria', 'categoria_nombre', 'codigo', 'nombre', 'precio',
+                  'stock', 'disponible', 'creado']
+        read_only_fields = ['creado']
