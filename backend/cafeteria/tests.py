@@ -955,7 +955,8 @@ class ConfiguracionDeLaApi(TestCase):
             '/api/', HTTP_ACCEPT='application/json', HTTP_AUTHORIZATION=f'Bearer {token}')
         self.assertEqual(respuesta.status_code, 200)
         self.assertEqual(respuesta['Content-Type'], 'application/json')
-        self.assertEqual(respuesta.json(), {})
+        self.assertEqual(
+            respuesta.json(), {'categorias': 'http://testserver/api/categorias/'})
 
     def test_una_ruta_inexistente_responde_404(self):
         self.assertEqual(self.client.get('/api/no-existe/').status_code, 404)
@@ -1201,3 +1202,106 @@ class UsuarioConectado(TestCase):
                 self.assertEqual(respuesta.status_code, 405)
         self.cliente.refresh_from_db()
         self.assertEqual((self.cliente.username, self.cliente.is_staff), ('ana', False))
+
+
+class PruebaDeApi(TestCase):
+    """Base para las pruebas de los recursos de la API: envía JSON con un token."""
+
+    def setUp(self):
+        self.encargado = User.objects.create_user('jefa', is_staff=True)
+
+    def pedir(self, metodo, url, datos=None, usuario=None):
+        extra = {'HTTP_ACCEPT': 'application/json'}
+        usuario = usuario or self.encargado
+        extra['HTTP_AUTHORIZATION'] = f'Bearer {AccessToken.for_user(usuario)}'
+        if datos is not None:
+            extra.update(data=datos, content_type='application/json')
+        return getattr(self.client, metodo)(url, **extra)
+
+
+class ApiCategorias(PruebaDeApi):
+    LISTA = '/api/categorias/'
+
+    def setUp(self):
+        super().setUp()
+        self.categoria = Categoria.objects.create(nombre='Cafés', descripcion='De grano')
+        self.detalle = f'{self.LISTA}{self.categoria.pk}/'
+
+    def test_listar_responde_200_paginado_de_a_10(self):
+        for numero in range(12):
+            Categoria.objects.create(nombre=f'Otra {numero:02d}')
+        primera = self.pedir('get', self.LISTA)
+        self.assertEqual(primera.status_code, 200)
+        self.assertEqual(set(primera.json()), {'count', 'next', 'previous', 'results'})
+        self.assertEqual((primera.json()['count'], len(primera.json()['results'])), (13, 10))
+        self.assertEqual(len(self.pedir('get', primera.json()['next']).json()['results']), 3)
+        self.assertEqual(self.pedir('get', self.LISTA + '?page=99').status_code, 404)
+
+    def test_ver_detalle_responde_200(self):
+        respuesta = self.pedir('get', self.detalle)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.json(), {
+            'id': self.categoria.pk, 'nombre': 'Cafés', 'descripcion': 'De grano',
+            'activa': True})
+
+    def test_crear_responde_201(self):
+        respuesta = self.pedir('post', self.LISTA, {'nombre': 'Dulces'})
+        self.assertEqual(respuesta.status_code, 201)
+        creada = Categoria.objects.get(pk=respuesta.json()['id'])
+        self.assertEqual((creada.nombre, creada.descripcion, creada.activa), ('Dulces', '', True))
+
+    def test_editar_completo_y_parcial_responde_200(self):
+        respuesta = self.pedir(
+            'put', self.detalle, {'nombre': 'Café', 'descripcion': '', 'activa': False})
+        self.assertEqual(respuesta.status_code, 200)
+        respuesta = self.pedir('patch', self.detalle, {'descripcion': 'Nueva'})
+        self.assertEqual(respuesta.status_code, 200)
+        self.categoria.refresh_from_db()
+        self.assertEqual(
+            (self.categoria.nombre, self.categoria.descripcion, self.categoria.activa),
+            ('Café', 'Nueva', False))
+
+    def test_datos_invalidos_responden_400_indicando_el_campo(self):
+        casos = [
+            ('post', self.LISTA, {}, 'nombre'),
+            ('post', self.LISTA, {'nombre': ''}, 'nombre'),
+            ('post', self.LISTA, {'nombre': 'Cafés'}, 'nombre'),
+            ('post', self.LISTA, {'nombre': 'x' * 51}, 'nombre'),
+            ('post', self.LISTA, {'nombre': 'Té', 'activa': 'quizás'}, 'activa'),
+            ('put', self.detalle, {'descripcion': 'sin nombre'}, 'nombre'),
+        ]
+        for metodo, url, datos, campo in casos:
+            with self.subTest(metodo=metodo, datos=datos):
+                respuesta = self.pedir(metodo, url, datos)
+                self.assertEqual(respuesta.status_code, 400)
+                self.assertEqual(list(respuesta.json()), [campo])
+        self.assertEqual(Categoria.objects.count(), 1)
+
+    def test_eliminar_responde_204_sin_contenido(self):
+        respuesta = self.pedir('delete', self.detalle)
+        self.assertEqual((respuesta.status_code, respuesta.content), (204, b''))
+        self.assertFalse(Categoria.objects.exists())
+
+    def test_eliminar_con_productos_responde_409_y_no_borra(self):
+        Producto.objects.create(
+            categoria=self.categoria, codigo='CAF-001', nombre='Latte', precio=2500, stock=1)
+        respuesta = self.pedir('delete', self.detalle)
+        self.assertEqual(respuesta.status_code, 409)
+        self.assertEqual(
+            respuesta.json(),
+            {'detail': 'No se puede eliminar la categoría porque tiene productos.'})
+        self.assertTrue(Categoria.objects.exists())
+        self.assertTrue(Producto.objects.exists())
+
+    def test_una_categoria_inexistente_responde_404(self):
+        for metodo in ['get', 'put', 'patch', 'delete']:
+            with self.subTest(metodo=metodo):
+                datos = {'nombre': 'X'} if metodo in ('put', 'patch') else None
+                self.assertEqual(
+                    self.pedir(metodo, self.LISTA + '999/', datos).status_code, 404)
+
+    def test_sin_token_responde_401(self):
+        for metodo, url in [('get', self.LISTA), ('post', self.LISTA), ('delete', self.detalle)]:
+            with self.subTest(metodo=metodo):
+                self.assertEqual(getattr(self.client, metodo)(url).status_code, 401)
+        self.assertEqual(Categoria.objects.count(), 1)

@@ -3,10 +3,11 @@ from django.urls import path
 from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
-from .views import UsuarioActual
+from .views import CategoriaViewSet, UsuarioActual
 
 # Cada recurso se registra en este router; su raíz es /api/.
 router = DefaultRouter()
+router.register('categorias', CategoriaViewSet)
 
 urlpatterns = [
     # Estas dos vistas no exigen token de acceso.

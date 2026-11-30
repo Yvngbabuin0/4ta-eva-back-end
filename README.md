@@ -16,6 +16,16 @@ se entregan paginadas, con 10 elementos por página.
 Los demás endpoints exigen el encabezado `Authorization: Bearer <access>` y sin un token
 válido responden 401. El token de acceso dura 30 minutos y el de refresco, 1 día.
 
+### Categorías
+
+| Método y ruta | Acción | Respuestas |
+|---|---|---|
+| `GET /api/categorias/` | Listar | 200 |
+| `POST /api/categorias/` | Crear | 201, 400 |
+| `GET /api/categorias/{id}/` | Ver | 200, 404 |
+| `PUT` o `PATCH /api/categorias/{id}/` | Editar | 200, 400, 404 |
+| `DELETE /api/categorias/{id}/` | Eliminar | 204, 404, 409 si tiene productos |
+
 ## Ejecutar en local (Windows, PowerShell)
 
 Desde la carpeta `backend`:

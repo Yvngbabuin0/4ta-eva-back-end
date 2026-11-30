@@ -1,6 +1,8 @@
 from django.contrib.auth.models import User
 from rest_framework import serializers
 
+from ..models import Categoria
+
 
 class UsuarioActualSerializer(serializers.ModelSerializer):
     nombre = serializers.CharField(source='first_name', read_only=True)
@@ -14,3 +16,10 @@ class UsuarioActualSerializer(serializers.ModelSerializer):
 
     def get_rol(self, usuario):
         return 'encargado' if usuario.is_staff else 'cliente'
+
+
+class CategoriaSerializer(serializers.ModelSerializer):
+    # Los largos y el nombre único se validan a partir del modelo.
+    class Meta:
+        model = Categoria
+        fields = ['id', 'nombre', 'descripcion', 'activa']
