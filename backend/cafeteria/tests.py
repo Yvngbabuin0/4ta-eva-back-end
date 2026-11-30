@@ -1148,3 +1148,56 @@ class AutenticacionJwt(TestCase):
 
     def test_el_ingreso_solo_acepta_post(self):
         self.assertEqual(self.client.get(reverse('api_login')).status_code, 405)
+
+
+class UsuarioConectado(TestCase):
+    def setUp(self):
+        self.cliente = User.objects.create_user(
+            'ana', password='clave-de-prueba', first_name='Camila', email='ana@fiores.test')
+        self.encargado = User.objects.create_user('jefa', first_name='Elena', is_staff=True)
+
+    def me(self, usuario=None, metodo='get', **datos):
+        extra = {}
+        if usuario:
+            extra['HTTP_AUTHORIZATION'] = f'Bearer {AccessToken.for_user(usuario)}'
+        if metodo != 'get':
+            extra.update(data=datos, content_type='application/json')
+        return getattr(self.client, metodo)(reverse('api_me'), **extra)
+
+    def test_devuelve_el_usuario_y_su_rol_sin_datos_sensibles(self):
+        for usuario, nombre, rol in [(self.cliente, 'Camila', 'cliente'),
+                                     (self.encargado, 'Elena', 'encargado')]:
+            with self.subTest(rol=rol):
+                respuesta = self.me(usuario)
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertEqual(respuesta.json(), {
+                    'id': usuario.pk, 'username': usuario.username,
+                    'nombre': nombre, 'rol': rol})
+
+    def test_funciona_con_el_token_que_entrega_el_ingreso(self):
+        tokens = self.client.post(
+            reverse('api_login'), {'username': 'ana', 'password': 'clave-de-prueba'},
+            content_type='application/json').json()
+        respuesta = self.client.get(
+            reverse('api_me'), HTTP_AUTHORIZATION=f'Bearer {tokens["access"]}')
+        self.assertEqual(respuesta.json()['username'], 'ana')
+
+    def test_el_rol_sale_de_la_base_de_datos_y_no_del_token(self):
+        token = AccessToken.for_user(self.cliente)
+        User.objects.filter(pk=self.cliente.pk).update(is_staff=True)
+        respuesta = self.client.get(reverse('api_me'), HTTP_AUTHORIZATION=f'Bearer {token}')
+        self.assertEqual(respuesta.json()['rol'], 'encargado')
+
+    def test_sin_token_responde_401(self):
+        self.assertEqual(self.me().status_code, 401)
+        self.client.force_login(self.cliente)  # la sesión de las páginas no basta
+        self.assertEqual(self.me().status_code, 401)
+
+    def test_no_permite_modificar_ni_eliminar_al_usuario(self):
+        for metodo in ['post', 'put', 'patch', 'delete']:
+            with self.subTest(metodo=metodo):
+                respuesta = self.me(
+                    self.cliente, metodo, username='otra', rol='encargado', is_staff=True)
+                self.assertEqual(respuesta.status_code, 405)
+        self.cliente.refresh_from_db()
+        self.assertEqual((self.cliente.username, self.cliente.is_staff), ('ana', False))

@@ -11,6 +11,7 @@ se entregan paginadas, con 10 elementos por página.
 |---|---|---|
 | `POST /api/auth/login/` | `username`, `password` | `access` y `refresh` |
 | `POST /api/auth/refresh/` | `refresh` | un nuevo `access` |
+| `GET /api/me/` | el token de acceso | `id`, `username`, `nombre` y `rol` (`cliente` o `encargado`) |
 
 Los demás endpoints exigen el encabezado `Authorization: Bearer <access>` y sin un token
 válido responden 401. El token de acceso dura 30 minutos y el de refresco, 1 día.
