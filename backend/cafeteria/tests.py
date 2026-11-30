@@ -1305,3 +1305,75 @@ class ApiCategorias(PruebaDeApi):
             with self.subTest(metodo=metodo):
                 self.assertEqual(getattr(self.client, metodo)(url).status_code, 401)
         self.assertEqual(Categoria.objects.count(), 1)
+
+
+class PermisosDeCategorias(PruebaDeApi):
+    LISTA = '/api/categorias/'
+
+    def setUp(self):
+        super().setUp()
+        self.cliente = User.objects.create_user('ana')
+        self.activa = Categoria.objects.create(nombre='Cafés')
+        self.inactiva = Categoria.objects.create(nombre='Temporada', activa=False)
+
+    def url(self, categoria):
+        return f'{self.LISTA}{categoria.pk}/'
+
+    def situacion(self):
+        return sorted(Categoria.objects.values_list('nombre', 'descripcion', 'activa'))
+
+    def nombres(self, usuario):
+        respuesta = self.pedir('get', self.LISTA, usuario=usuario)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.json()['count'], len(respuesta.json()['results']))
+        return [c['nombre'] for c in respuesta.json()['results']]
+
+    def test_el_cliente_lee_solo_las_activas(self):
+        self.assertEqual(self.nombres(self.cliente), ['Cafés'])
+        detalle = self.pedir('get', self.url(self.activa), usuario=self.cliente)
+        self.assertEqual(detalle.status_code, 200)
+        oculta = self.pedir('get', self.url(self.inactiva), usuario=self.cliente)
+        self.assertEqual(oculta.status_code, 404)
+
+    def test_el_encargado_ve_todas(self):
+        self.assertEqual(self.nombres(self.encargado), ['Cafés', 'Temporada'])
+        self.assertEqual(self.pedir('get', self.url(self.inactiva)).status_code, 200)
+
+    def test_el_cliente_no_puede_modificar_y_recibe_403(self):
+        antes = self.situacion()
+        casos = [('post', self.LISTA, {'nombre': 'Intrusa'})]
+        for categoria in [self.activa, self.inactiva]:
+            casos += [
+                ('put', self.url(categoria), {'nombre': 'Cambiada'}),
+                ('patch', self.url(categoria), {'activa': False}),
+                ('delete', self.url(categoria), None),
+            ]
+        for metodo, url, datos in casos:
+            with self.subTest(metodo=metodo, url=url):
+                respuesta = self.pedir(metodo, url, datos, usuario=self.cliente)
+                self.assertEqual(respuesta.status_code, 403)
+                self.assertEqual(
+                    respuesta.json(),
+                    {'detail': 'Solo el encargado puede modificar el catálogo.'})
+        self.assertEqual(self.situacion(), antes)
+
+    def test_el_403_no_depende_de_los_datos_ni_de_que_exista(self):
+        for metodo, url, datos in [('post', self.LISTA, {}),
+                                   ('delete', self.LISTA + '999/', None)]:
+            with self.subTest(metodo=metodo):
+                respuesta = self.pedir(metodo, url, datos, usuario=self.cliente)
+                self.assertEqual(respuesta.status_code, 403)
+
+    def test_el_rol_se_comprueba_en_cada_peticion(self):
+        token = AccessToken.for_user(self.encargado)
+        User.objects.filter(pk=self.encargado.pk).update(is_staff=False)
+        respuesta = self.client.post(
+            self.LISTA, {'nombre': 'Tarde'}, content_type='application/json',
+            HTTP_AUTHORIZATION=f'Bearer {token}')
+        self.assertEqual(respuesta.status_code, 403)
+
+    def test_sin_token_sigue_respondiendo_401(self):
+        for metodo in ['get', 'delete']:
+            with self.subTest(metodo=metodo):
+                respuesta = getattr(self.client, metodo)(self.url(self.activa))
+                self.assertEqual(respuesta.status_code, 401)

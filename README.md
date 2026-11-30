@@ -18,6 +18,9 @@ válido responden 401. El token de acceso dura 30 minutos y el de refresco, 1 d�
 
 ### Categorías
 
+El encargado puede hacer todo. El cliente solo puede leer las categorías activas: si intenta
+modificar recibe 403, y si pide una inactiva, 404.
+
 | Método y ruta | Acción | Respuestas |
 |---|---|---|
 | `GET /api/categorias/` | Listar | 200 |
