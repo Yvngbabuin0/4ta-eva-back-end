@@ -68,6 +68,7 @@ estado los calcula el servidor. Los errores responden 400; el encargado recibe 4
 |---|---|---|
 | `GET /api/pedidos/` | Historial del cliente, del más reciente al más antiguo | 200 |
 | `GET /api/pedidos/{id}/` | Ver un pedido propio | 200, 404 si es ajeno o no existe |
+| `POST /api/pedidos/{id}/cancelar/` | Cancelar un pedido Pendiente propio y reponer el stock | 200, 404, 409 si no está Pendiente |
 
 Los pedidos no se editan ni eliminan por estas rutas (405). El encargado recibe 403.
 

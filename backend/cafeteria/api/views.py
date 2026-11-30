@@ -1,5 +1,6 @@
 from django.db.models import ProtectedError, Q
 from rest_framework import status
+from rest_framework.decorators import action
 from rest_framework.generics import RetrieveAPIView
 from rest_framework.mixins import CreateModelMixin, ListModelMixin, RetrieveModelMixin
 from rest_framework.permissions import IsAuthenticated
@@ -105,3 +106,14 @@ class PedidoViewSet(CreateModelMixin, ListModelMixin, RetrieveModelMixin, Generi
             return Response({'detail': str(error)}, status=status.HTTP_400_BAD_REQUEST)
         pedido = self.get_queryset().get(pk=pedido.pk)
         return Response(PedidoSerializer(pedido).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post'])
+    def cancelar(self, request, pk=None):
+        """Cancela un pedido Pendiente propio y repone su stock."""
+        pedido = self.get_object()  # 404 si es ajeno o no existe
+        try:
+            services.cancelar_pedido(pedido)
+        except services.ErrorPedido as error:
+            # El pedido existe, pero su estado actual no permite cancelarlo.
+            return Response({'detail': str(error)}, status=status.HTTP_409_CONFLICT)
+        return Response(PedidoSerializer(self.get_object()).data)

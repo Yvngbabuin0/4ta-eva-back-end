@@ -1856,3 +1856,77 @@ class ApiHistorialDelCliente(PruebaDeApi):
         for url in [self.LISTA, self.url(self.propio)]:
             with self.subTest(url=url):
                 self.assertEqual(self.client.get(url).status_code, 401)
+
+
+class ApiCancelarPedido(PruebaDeApi):
+    def setUp(self):
+        super().setUp()
+        self.cliente = User.objects.create_user('ana')
+        categoria = Categoria.objects.create(nombre='Cafés')
+        # Stock que queda después de haber vendido el pedido: 3 lattes y 2 medialunas.
+        self.latte = Producto.objects.create(
+            categoria=categoria, codigo='CAF-001', nombre='Latte', precio=2500, stock=17)
+        self.pan = Producto.objects.create(
+            categoria=categoria, codigo='CAF-002', nombre='Medialuna', precio=1200, stock=0)
+        self.pedido = Pedido.objects.create(cliente=self.cliente, hora_retiro=time(13, 0))
+        for producto, cantidad in [(self.latte, 3), (self.pan, 2)]:
+            DetallePedido.objects.create(
+                pedido=self.pedido, producto=producto, cantidad=cantidad,
+                precio_unitario=producto.precio)
+        self.pedido.recalcular_total()
+
+    def cancelar(self, pedido=None, usuario=None):
+        pk = pedido if isinstance(pedido, int) else (pedido or self.pedido).pk
+        return self.pedir('post', f'/api/pedidos/{pk}/cancelar/', usuario=usuario or self.cliente)
+
+    def assertSituacion(self, estado, stock):
+        self.pedido.refresh_from_db()
+        self.assertEqual(self.pedido.estado, estado)
+        self.assertEqual(
+            [Producto.objects.get(pk=p.pk).stock for p in (self.latte, self.pan)], stock)
+
+    def test_cancelar_responde_200_con_el_pedido_y_repone_el_stock(self):
+        respuesta = self.cancelar()
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(
+            (respuesta.json()['id'], respuesta.json()['estado'], respuesta.json()['estado_nombre']),
+            (self.pedido.pk, 'CANCELADO', 'Cancelado'))
+        self.assertSituacion('CANCELADO', [20, 2])
+
+    def test_repetir_responde_409_y_no_repone_dos_veces(self):
+        self.cancelar()
+        respuesta = self.cancelar()
+        self.assertEqual(respuesta.status_code, 409)
+        self.assertEqual(
+            respuesta.json(), {'detail': 'Solo se puede cancelar un pedido Pendiente.'})
+        self.assertSituacion('CANCELADO', [20, 2])
+
+    def test_un_pedido_que_no_esta_pendiente_responde_409(self):
+        for estado in ['EN_PREPARACION', 'LISTO', 'ENTREGADO']:
+            with self.subTest(estado=estado):
+                Pedido.objects.filter(pk=self.pedido.pk).update(estado=estado)
+                self.assertEqual(self.cancelar().status_code, 409)
+                self.assertSituacion(estado, [17, 0])
+
+    def test_un_pedido_ajeno_o_inexistente_responde_404(self):
+        otro = User.objects.create_user('beto')
+        self.assertEqual(self.cancelar(usuario=otro).status_code, 404)
+        self.assertEqual(self.cancelar(999).status_code, 404)
+        self.assertSituacion('PENDIENTE', [17, 0])
+
+    def test_solo_acepta_post(self):
+        url = f'/api/pedidos/{self.pedido.pk}/cancelar/'
+        for metodo in ['get', 'put', 'patch', 'delete']:
+            with self.subTest(metodo=metodo):
+                respuesta = self.pedir(metodo, url, usuario=self.cliente)
+                self.assertEqual(respuesta.status_code, 405)
+        self.assertSituacion('PENDIENTE', [17, 0])
+
+    def test_el_encargado_recibe_403(self):
+        self.assertEqual(self.cancelar(usuario=self.encargado).status_code, 403)
+        self.assertSituacion('PENDIENTE', [17, 0])
+
+    def test_sin_token_responde_401(self):
+        respuesta = self.client.post(f'/api/pedidos/{self.pedido.pk}/cancelar/')
+        self.assertEqual(respuesta.status_code, 401)
+        self.assertSituacion('PENDIENTE', [17, 0])
