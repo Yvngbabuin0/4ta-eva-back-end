@@ -3,16 +3,27 @@
 import os
 from pathlib import Path
 
+import dj_database_url
 from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / '.env')
 
+
+def lista_de_entorno(nombre, por_defecto=''):
+    """Lee una variable separada por comas, ignorando espacios y elementos vacíos."""
+    return [v.strip() for v in os.environ.get(nombre, por_defecto).split(',') if v.strip()]
+
+
 # Sin valor por defecto: si falta la clave, el proyecto no arranca.
 SECRET_KEY = os.environ['SECRET_KEY']
 DEBUG = os.environ.get('DEBUG', 'False') == 'True'
-ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
+ALLOWED_HOSTS = lista_de_entorno('ALLOWED_HOSTS', 'localhost,127.0.0.1')
+
+# Direcciones del front end que pueden llamar a la API desde el navegador.
+CORS_ALLOWED_ORIGINS = lista_de_entorno('CORS_ALLOWED_ORIGINS')
+CORS_URLS_REGEX = r'^/api/'
 
 
 # Application definition
@@ -25,12 +36,14 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'rest_framework',
+    'corsheaders',
     'cafeteria',
 ]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    'corsheaders.middleware.CorsMiddleware',  # antes de CommonMiddleware
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -63,12 +76,17 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+# Con DATABASE_URL se usa esa base (PostgreSQL en el despliegue); sin ella, SQLite local.
+if os.environ.get('DATABASE_URL'):
+    DATABASES = {'default': dj_database_url.parse(
+        os.environ['DATABASE_URL'], conn_max_age=600, conn_health_checks=True)}
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'db.sqlite3',
+        }
     }
-}
 
 
 # Password validation

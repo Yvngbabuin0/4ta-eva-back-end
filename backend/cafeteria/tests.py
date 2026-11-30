@@ -1,13 +1,18 @@
+import json
+import os
+import subprocess
+import sys
 from datetime import datetime, time, timedelta
 from io import StringIO
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.management import CommandError, call_command
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from rest_framework.request import Request
 from rest_framework.settings import api_settings
@@ -966,3 +971,78 @@ class ConfiguracionDeLaApi(TestCase):
             paginas.append(datos['results'])
         self.assertEqual([len(p) for p in paginas], [10, 10, 3])
         self.assertEqual(len({nombre for p in paginas for nombre in p}), 23)
+
+
+class ConfiguracionPorEntorno(SimpleTestCase):
+    """Carga la configuración en otro proceso, con las variables que se indiquen."""
+
+    def cargar(self, **variables):
+        codigo = (
+            'import json; from config import settings as s; '
+            'print(json.dumps({n: getattr(s, n) for n in '
+            '["SECRET_KEY", "DEBUG", "ALLOWED_HOSTS", "CORS_ALLOWED_ORIGINS"]} '
+            '| {"base": {k: str(v) for k, v in s.DATABASES["default"].items()}}))'
+        )
+        # Las variables definidas aquí tienen prioridad sobre el archivo .env.
+        entorno = {**os.environ, 'SECRET_KEY': 'clave-solo-de-prueba', 'DEBUG': '',
+                   'ALLOWED_HOSTS': 'localhost', 'CORS_ALLOWED_ORIGINS': '',
+                   'DATABASE_URL': '', **variables}
+        salida = subprocess.run(
+            [sys.executable, '-c', codigo], cwd=settings.BASE_DIR, env=entorno,
+            capture_output=True, text=True, check=True).stdout
+        return json.loads(salida)
+
+    def test_lee_la_clave_la_depuracion_y_las_listas(self):
+        s = self.cargar(
+            SECRET_KEY='otra-clave', DEBUG='True', ALLOWED_HOSTS='a.example, b.example,',
+            CORS_ALLOWED_ORIGINS='https://front.example, http://localhost:5173')
+        self.assertEqual(s['SECRET_KEY'], 'otra-clave')
+        self.assertIs(s['DEBUG'], True)
+        self.assertEqual(s['ALLOWED_HOSTS'], ['a.example', 'b.example'])
+        self.assertEqual(
+            s['CORS_ALLOWED_ORIGINS'], ['https://front.example', 'http://localhost:5173'])
+
+    def test_por_defecto_es_seguro(self):
+        s = self.cargar()
+        self.assertIs(s['DEBUG'], False)
+        self.assertEqual(s['CORS_ALLOWED_ORIGINS'], [])
+
+    def test_sin_database_url_usa_sqlite(self):
+        base = self.cargar()['base']
+        self.assertEqual(base['ENGINE'], 'django.db.backends.sqlite3')
+        self.assertTrue(base['NAME'].endswith('db.sqlite3'))
+
+    def test_con_database_url_usa_postgresql(self):
+        base = self.cargar(DATABASE_URL=(
+            'postgresql://usuario:ficticia@servidor.example:5432/cafeteria?sslmode=require'))['base']
+        self.assertEqual(base['ENGINE'], 'django.db.backends.postgresql')
+        self.assertEqual(
+            [base[k] for k in ('NAME', 'USER', 'PASSWORD', 'HOST', 'PORT')],
+            ['cafeteria', 'usuario', 'ficticia', 'servidor.example', '5432'])
+        self.assertIn('require', base['OPTIONS'])
+
+
+@override_settings(CORS_ALLOWED_ORIGINS=['https://front.example'])
+class Cors(TestCase):
+    PERMITIDO = 'Access-Control-Allow-Origin'
+
+    def test_permite_el_origen_configurado(self):
+        respuesta = self.client.get('/api/', HTTP_ORIGIN='https://front.example')
+        self.assertEqual(respuesta.headers[self.PERMITIDO], 'https://front.example')
+
+    def test_no_permite_otros_origenes(self):
+        respuesta = self.client.get('/api/', HTTP_ORIGIN='https://otro.example')
+        self.assertNotIn(self.PERMITIDO, respuesta.headers)
+
+    def test_la_consulta_previa_admite_el_encabezado_del_token(self):
+        respuesta = self.client.options(
+            '/api/', HTTP_ORIGIN='https://front.example',
+            HTTP_ACCESS_CONTROL_REQUEST_METHOD='POST',
+            HTTP_ACCESS_CONTROL_REQUEST_HEADERS='authorization,content-type')
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertIn('authorization', respuesta.headers['Access-Control-Allow-Headers'])
+        self.assertIn('POST', respuesta.headers['Access-Control-Allow-Methods'])
+
+    def test_solo_se_aplica_a_la_api(self):
+        respuesta = self.client.get('/ingresar/', HTTP_ORIGIN='https://front.example')
+        self.assertNotIn(self.PERMITIDO, respuesta.headers)

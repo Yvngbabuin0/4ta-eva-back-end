@@ -26,6 +26,19 @@ Para generar una `SECRET_KEY`:
 python -c "import secrets; print(secrets.token_urlsafe(50))"
 ```
 
+## Variables de entorno
+
+Se leen del entorno o de `backend/.env`, que no se sube al repositorio.
+
+| Variable | Uso | Si falta |
+|---|---|---|
+| `SECRET_KEY` | Clave secreta de Django | La aplicación no arranca |
+| `DEBUG` | `True` solo en desarrollo | Desactivado |
+| `ALLOWED_HOSTS` | Dominios que atiende el servidor, separados por comas | `localhost,127.0.0.1` |
+| `CORS_ALLOWED_ORIGINS` | Direcciones del front end que pueden llamar a la API | Ninguna |
+| `DATABASE_URL` | Conexión a PostgreSQL | SQLite en `backend/db.sqlite3` |
+| `DEMO_PASSWORD` | Contraseña de los usuarios de prueba | `cargar_datos` no se ejecuta |
+
 ## Datos de prueba
 
 `cargar_datos` crea 4 categorías, 20 productos (uno sin stock y uno no disponible) y los
