@@ -1768,3 +1768,91 @@ class ApiCrearPedido(PruebaDeApi):
             self.LISTA, self.pedido(), content_type='application/json')
         self.assertEqual(respuesta.status_code, 401)
         self.assertNoSeCreoNada()
+
+
+class ApiHistorialDelCliente(PruebaDeApi):
+    LISTA = '/api/pedidos/'
+
+    def setUp(self):
+        super().setUp()
+        self.cliente = User.objects.create_user('ana')
+        self.otro = User.objects.create_user('beto')
+        categoria = Categoria.objects.create(nombre='Cafés')
+        self.latte = Producto.objects.create(
+            categoria=categoria, codigo='CAF-001', nombre='Latte', precio=2500, stock=20)
+        self.propio = self.crear_pedido(self.cliente, INGRESO, 'mío')
+        self.ajeno = self.crear_pedido(self.otro, INGRESO, 'ajeno')
+
+    def crear_pedido(self, cliente, momento, observacion='', estado='PENDIENTE'):
+        with patch('django.utils.timezone.now', return_value=momento):
+            pedido = Pedido.objects.create(
+                cliente=cliente, hora_retiro=time(13, 0), observacion=observacion, estado=estado)
+        DetallePedido.objects.create(
+            pedido=pedido, producto=self.latte, cantidad=3, precio_unitario=2500)
+        pedido.recalcular_total()
+        return pedido
+
+    def url(self, pedido):
+        return f'{self.LISTA}{pedido.pk if hasattr(pedido, "pk") else pedido}/'
+
+    def ids(self, usuario=None, url=LISTA):
+        respuesta = self.pedir('get', url, usuario=usuario or self.cliente)
+        self.assertEqual(respuesta.status_code, 200)
+        return [p['id'] for p in respuesta.json()['results']]
+
+    def test_lista_solo_los_pedidos_propios_con_detalle_y_total(self):
+        respuesta = self.pedir('get', self.LISTA, usuario=self.cliente)
+        self.assertEqual(respuesta.json()['count'], 1)
+        pedido = respuesta.json()['results'][0]
+        self.assertEqual(
+            (pedido['id'], pedido['cliente'], pedido['total'], pedido['observacion']),
+            (self.propio.pk, 'ana', 7500, 'mío'))
+        self.assertEqual(pedido['detalles'][0]['subtotal'], 7500)
+        self.assertEqual(self.ids(self.otro), [self.ajeno.pk])
+
+    def test_el_mas_reciente_primero_e_incluye_cancelados(self):
+        cancelado = self.crear_pedido(
+            self.cliente, INGRESO + timedelta(hours=1), estado='CANCELADO')
+        reciente = self.crear_pedido(self.cliente, INGRESO + timedelta(hours=2))
+        self.assertEqual(self.ids(), [reciente.pk, cancelado.pk, self.propio.pk])
+
+    def test_se_pagina_de_a_10(self):
+        for minutos in range(1, 12):
+            self.crear_pedido(self.cliente, INGRESO + timedelta(minutes=minutos))
+        primera = self.pedir('get', self.LISTA, usuario=self.cliente).json()
+        self.assertEqual((primera['count'], len(primera['results'])), (12, 10))
+        segunda = self.ids(url=primera['next'])
+        self.assertEqual(len(segunda), 2)
+        self.assertEqual(segunda[-1], self.propio.pk)
+
+    def test_ver_un_pedido_propio_responde_200(self):
+        respuesta = self.pedir('get', self.url(self.propio), usuario=self.cliente)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.json()['id'], self.propio.pk)
+
+    def test_un_pedido_ajeno_o_inexistente_responde_404(self):
+        for pedido in [self.ajeno, 999]:
+            with self.subTest(pedido=pedido):
+                respuesta = self.pedir('get', self.url(pedido), usuario=self.cliente)
+                self.assertEqual(respuesta.status_code, 404)
+
+    def test_no_se_edita_ni_elimina_y_responde_405(self):
+        for metodo, datos in [('put', {'estado': 'ENTREGADO'}), ('patch', {'total': 1}),
+                              ('delete', None)]:
+            for pedido in [self.propio, self.ajeno]:
+                with self.subTest(metodo=metodo, pedido=pedido.observacion):
+                    respuesta = self.pedir(metodo, self.url(pedido), datos, usuario=self.cliente)
+                    self.assertEqual(respuesta.status_code, 405)
+        self.assertEqual(
+            sorted(Pedido.objects.values_list('estado', 'total')),
+            [('PENDIENTE', 7500), ('PENDIENTE', 7500)])
+
+    def test_el_encargado_recibe_403(self):
+        for url in [self.LISTA, self.url(self.propio)]:
+            with self.subTest(url=url):
+                self.assertEqual(self.pedir('get', url).status_code, 403)
+
+    def test_sin_token_responde_401(self):
+        for url in [self.LISTA, self.url(self.propio)]:
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 401)

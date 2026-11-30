@@ -1,7 +1,7 @@
 from django.db.models import ProtectedError, Q
 from rest_framework import status
 from rest_framework.generics import RetrieveAPIView
-from rest_framework.mixins import CreateModelMixin
+from rest_framework.mixins import CreateModelMixin, ListModelMixin, RetrieveModelMixin
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet, ModelViewSet
@@ -81,10 +81,16 @@ class ProductoViewSet(BorradoProtegidoMixin, ModelViewSet):
         return productos
 
 
-class PedidoViewSet(CreateModelMixin, GenericViewSet):
-    queryset = Pedido.objects.select_related('cliente').prefetch_related('detalles__producto')
+class PedidoViewSet(CreateModelMixin, ListModelMixin, RetrieveModelMixin, GenericViewSet):
+    """Pedidos del cliente: crear, ver su historial y ver uno. No se editan ni eliminan."""
+    queryset = (Pedido.objects.select_related('cliente').prefetch_related('detalles__producto')
+                .order_by('-fecha', '-id'))
     serializer_class = PedidoSerializer
     permission_classes = [IsAuthenticated, SoloCliente]
+
+    def get_queryset(self):
+        # Solo los pedidos propios: uno ajeno responde 404, igual que uno inexistente.
+        return super().get_queryset().filter(cliente=self.request.user)
 
     def create(self, request, *args, **kwargs):
         entrada = CrearPedidoSerializer(data=request.data)
