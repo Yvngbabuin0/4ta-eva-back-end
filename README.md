@@ -39,6 +39,16 @@ responde 409. Datos: `categoria` (id), `codigo` (`CAF-000`, único), `nombre`, `
 El cliente solo puede leer, y ve los productos disponibles de categorías activas (incluidos
 los agotados). Los demás le responden 404.
 
+La lista admite estos parámetros, que se pueden combinar:
+
+| Parámetro | Función |
+|---|---|
+| `q` | Busca por nombre o código |
+| `categoria` | Filtra por el id de la categoría |
+| `disponible` | `true` o `false` |
+
+Un valor con formato inválido responde 400 indicando el parámetro.
+
 ## Ejecutar en local (Windows, PowerShell)
 
 Desde la carpeta `backend`:

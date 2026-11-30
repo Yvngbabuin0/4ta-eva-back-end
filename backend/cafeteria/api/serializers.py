@@ -34,3 +34,14 @@ class ProductoSerializer(serializers.ModelSerializer):
         fields = ['id', 'categoria', 'categoria_nombre', 'codigo', 'nombre', 'precio',
                   'stock', 'disponible', 'creado']
         read_only_fields = ['creado']
+
+
+class FiltrosDeProductoSerializer(serializers.Serializer):
+    """Valida los parámetros de consulta de la lista de productos."""
+    q = serializers.CharField(required=False)
+    # El máximo evita que un número enorme haga fallar la consulta.
+    categoria = serializers.IntegerField(required=False, min_value=1, max_value=2**31 - 1)
+    # Se usa una elección: un BooleanField tomaría el parámetro ausente como falso.
+    disponible = serializers.ChoiceField(
+        choices=['true', 'false'], required=False,
+        error_messages={'invalid_choice': 'Usa «true» o «false».'})

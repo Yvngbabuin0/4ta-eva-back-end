@@ -1532,3 +1532,91 @@ class ApiProductos(PruebaDeApi):
             with self.subTest(metodo=metodo):
                 self.assertEqual(getattr(self.client, metodo)(url).status_code, 401)
         self.assertEqual(Producto.objects.count(), 1)
+
+
+class ApiFiltrosDeProductos(PruebaDeApi):
+    LISTA = '/api/productos/'
+
+    def setUp(self):
+        super().setUp()
+        self.cliente = User.objects.create_user('ana')
+        self.cafes = Categoria.objects.create(nombre='Cafés')
+        self.dulces = Categoria.objects.create(nombre='Dulces')
+        for codigo, nombre, categoria, disponible in [
+            ('CAF-001', 'Latte', self.cafes, True),
+            ('CAF-002', 'Latte vainilla', self.cafes, False),
+            ('CAF-103', 'Brownie', self.dulces, True),
+        ]:
+            Producto.objects.create(
+                codigo=codigo, nombre=nombre, categoria=categoria, precio=2500,
+                stock=0, disponible=disponible)
+
+    def listar(self, parametros, usuario=None):
+        usuario = usuario or self.encargado
+        return self.client.get(
+            self.LISTA, parametros,
+            HTTP_AUTHORIZATION=f'Bearer {AccessToken.for_user(usuario)}')
+
+    def codigos(self, usuario=None, **parametros):
+        respuesta = self.listar(parametros, usuario)
+        self.assertEqual(respuesta.status_code, 200)
+        return sorted(p['codigo'] for p in respuesta.json()['results'])
+
+    def test_busca_por_nombre_o_codigo(self):
+        self.assertEqual(self.codigos(q='latte'), ['CAF-001', 'CAF-002'])
+        self.assertEqual(self.codigos(q='caf-103'), ['CAF-103'])
+        self.assertEqual(self.codigos(q='  103  '), ['CAF-103'])
+        self.assertEqual(self.codigos(q='zzz'), [])
+
+    def test_filtra_por_categoria(self):
+        self.assertEqual(self.codigos(categoria=self.dulces.pk), ['CAF-103'])
+        self.assertEqual(self.codigos(categoria=999), [])
+
+    def test_filtra_por_disponibilidad(self):
+        self.assertEqual(self.codigos(disponible='true'), ['CAF-001', 'CAF-103'])
+        self.assertEqual(self.codigos(disponible='false'), ['CAF-002'])
+        self.assertEqual(len(self.codigos()), 3)
+
+    def test_combina_los_filtros(self):
+        self.assertEqual(
+            self.codigos(q='latte', categoria=self.cafes.pk, disponible='false'), ['CAF-002'])
+        self.assertEqual(self.codigos(q='latte', categoria=self.dulces.pk), [])
+
+    def test_los_parametros_vacios_no_filtran(self):
+        self.assertEqual(len(self.codigos(q='', categoria='', disponible='')), 3)
+
+    def test_un_valor_invalido_responde_400_indicando_el_parametro(self):
+        for parametro, valores in [
+            ('categoria', ['abc', '0', '-1', '1.5', str(10 ** 30)]),
+            ('disponible', ['si', '1', 'True', 'quizas']),
+        ]:
+            for valor in valores:
+                with self.subTest(parametro=parametro, valor=valor):
+                    respuesta = self.listar({parametro: valor})
+                    self.assertEqual(respuesta.status_code, 400)
+                    self.assertEqual(list(respuesta.json()), [parametro])
+
+    def test_el_cliente_no_ve_productos_ocultos_al_filtrar(self):
+        self.assertEqual(self.codigos(self.cliente, disponible='false'), [])
+        self.assertEqual(self.codigos(self.cliente, q='CAF-002'), [])
+        self.assertEqual(self.codigos(self.cliente, q='latte'), ['CAF-001'])
+        Categoria.objects.filter(pk=self.dulces.pk).update(activa=False)
+        self.assertEqual(self.codigos(self.cliente, categoria=self.dulces.pk), [])
+
+    def test_la_paginacion_conserva_los_filtros(self):
+        for numero in range(200, 212):
+            Producto.objects.create(
+                codigo=f'CAF-{numero}', nombre=f'Té {numero}', categoria=self.dulces,
+                precio=1000, stock=1)
+        primera = self.listar({'categoria': self.dulces.pk, 'disponible': 'true'}).json()
+        self.assertEqual((primera['count'], len(primera['results'])), (13, 10))
+        for parte in [f'categoria={self.dulces.pk}', 'disponible=true', 'page=2']:
+            self.assertIn(parte, primera['next'])
+        segunda = self.pedir('get', primera['next']).json()
+        self.assertEqual(len(segunda['results']), 3)
+        self.assertIn('disponible=true', segunda['previous'])
+
+    def test_los_filtros_no_afectan_el_detalle(self):
+        producto = Producto.objects.get(codigo='CAF-001')
+        url = f'{self.LISTA}{producto.pk}/?q=zzz&disponible=quizas'
+        self.assertEqual(self.pedir('get', url).status_code, 200)
