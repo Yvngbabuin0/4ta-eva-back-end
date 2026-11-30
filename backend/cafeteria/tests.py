@@ -9,6 +9,9 @@ from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.test import TestCase
 from django.urls import reverse
+from rest_framework.request import Request
+from rest_framework.settings import api_settings
+from rest_framework.test import APIRequestFactory
 
 from . import services
 from .models import Categoria, DetallePedido, Pedido, Producto
@@ -937,3 +940,29 @@ class PedidosDelEncargado(TestCase):
         self.assertEqual(self.client.get(reverse('pedidos_dia')).status_code, 403)
         self.assertEqual(self.avanzar('EN_PREPARACION').status_code, 403)
         self.assertEqual(self.estado(), 'PENDIENTE')
+
+
+class ConfiguracionDeLaApi(TestCase):
+    def test_la_raiz_esta_bajo_api_y_responde_json(self):
+        # Sin sesión: la API no debe redirigir a la página HTML de ingreso.
+        respuesta = self.client.get('/api/', HTTP_ACCEPT='application/json')
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta['Content-Type'], 'application/json')
+        self.assertEqual(respuesta.json(), {})
+
+    def test_una_ruta_inexistente_responde_404(self):
+        self.assertEqual(self.client.get('/api/no-existe/').status_code, 404)
+
+    def test_las_listas_se_paginan_de_a_10(self):
+        for numero in range(23):
+            Categoria.objects.create(nombre=f'Categoría {numero:02d}')
+        paginas = []
+        for pagina in [1, 2, 3]:
+            paginador = api_settings.DEFAULT_PAGINATION_CLASS()
+            solicitud = Request(APIRequestFactory().get('/api/', {'page': pagina}))
+            elementos = paginador.paginate_queryset(Categoria.objects.all(), solicitud)
+            datos = paginador.get_paginated_response([str(e) for e in elementos]).data
+            self.assertEqual(datos['count'], 23)
+            paginas.append(datos['results'])
+        self.assertEqual([len(p) for p in paginas], [10, 10, 3])
+        self.assertEqual(len({nombre for p in paginas for nombre in p}), 23)

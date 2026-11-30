@@ -2,6 +2,9 @@
 
 Aplicación web de pedidos para la cafetería, hecha con Django.
 
+La API REST (Django REST Framework) está en construcción bajo el prefijo `/api/`. Sus listas
+se entregan paginadas, con 10 elementos por página.
+
 ## Ejecutar en local (Windows, PowerShell)
 
 Desde la carpeta `backend`:
