@@ -1,9 +1,210 @@
 # Cafetería Fiores
 
-Aplicación web de pedidos para la cafetería, hecha con Django.
+Aplicación de pedidos para la cafetería: una API REST en Django REST Framework (carpeta
+`backend`) y una aplicación React con Vite (carpeta `frontend`). Los clientes arman su pedido
+y lo retiran a la hora elegida; el encargado gestiona el catálogo y avanza los pedidos del día.
 
-La API REST (Django REST Framework) está en construcción bajo el prefijo `/api/`. Sus listas
-se entregan paginadas, con 10 elementos por página.
+## Cómo ejecutarlo paso a paso (Windows, PowerShell)
+
+### 1. Requisitos
+
+Instala estos programas si todavía no los tienes:
+
+| Programa | Versión | Para comprobarla |
+|---|---|---|
+| [Python](https://www.python.org/downloads/) | 3.12 o superior | `python --version` |
+| [Node.js](https://nodejs.org/) | 22 o superior (incluye `npm`) | `node --version` |
+| [Git](https://git-scm.com/) | cualquiera reciente | `git --version` |
+
+Al instalar Python, marca la opción **Add python.exe to PATH**. Si `python` no funciona en la
+terminal, prueba con `py` en su lugar.
+
+### 2. Descargar el proyecto
+
+```powershell
+git clone https://github.com/Yvngbabuin0/4ta-eva-back-end.git
+cd 4ta-eva-back-end
+```
+
+El proyecto tiene dos carpetas: `backend` (la API en Django) y `frontend` (la aplicación React).
+
+### 3. Preparar el back end (solo la primera vez)
+
+Entra a la carpeta del back end:
+
+```powershell
+cd backend
+```
+
+Crea el entorno virtual e instala las dependencias:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+Crea tu archivo de configuración a partir del ejemplo:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Genera una clave secreta:
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(50))"
+```
+
+Abre `backend\.env` con cualquier editor y pega la clave después de `SECRET_KEY=`, sin
+espacios ni comillas. Las demás variables ya traen valores para trabajar en tu computador.
+
+Crea la base de datos y carga los datos de prueba:
+
+```powershell
+.\.venv\Scripts\python.exe manage.py migrate
+.\.venv\Scripts\python.exe manage.py cargar_datos
+```
+
+El último comando debe responder `Datos de prueba cargados.`
+
+### 4. Preparar el front end (solo la primera vez)
+
+Desde la carpeta raíz del proyecto, entra a la carpeta del front end:
+
+```powershell
+cd ..\frontend
+```
+
+Instala las dependencias y crea su archivo de configuración:
+
+```powershell
+npm install
+Copy-Item .env.example .env
+```
+
+`VITE_API_URL` ya apunta a la API local (`http://127.0.0.1:8000/api`).
+
+### 5. Iniciar la aplicación (cada vez que la uses)
+
+Necesitas **dos terminales abiertas al mismo tiempo**.
+
+**Terminal 1, la API.** Desde la carpeta `backend`:
+
+```powershell
+.\.venv\Scripts\python.exe manage.py runserver
+```
+
+Debe aparecer `Starting development server at http://127.0.0.1:8000/`.
+
+**Terminal 2, la aplicación React.** Desde la carpeta `frontend`:
+
+```powershell
+npm run dev
+```
+
+Debe aparecer `Local: http://localhost:5173/`.
+
+### 6. Usar la aplicación
+
+Abre <http://localhost:5173/> en el navegador e ingresa con uno de los
+[usuarios de prueba](#datos-de-prueba). El cliente ve el catálogo, el carrito y sus pedidos; el
+encargado ve los pedidos del día y la gestión de productos.
+
+Los pedidos se pueden confirmar con retiro entre las 08:00 y las 18:00 (hora de Chile) y al
+menos 20 minutos de anticipación: después de las 17:40 ya no hay una hora válida ese día.
+
+### 7. Detener la aplicación
+
+En cada terminal, presiona **Ctrl+C**.
+
+### Problemas comunes
+
+| Síntoma | Solución |
+|---|---|
+| «No se pudo conectar con el servidor.» al ingresar | La API no está corriendo: inicia la terminal 1 |
+| `KeyError: 'SECRET_KEY'` al iniciar la API | Falta la clave en `backend\.env` (paso 3) |
+| «Usuario o contraseña incorrectos.» | Revisa la tabla de usuarios de prueba; el usuario va en minúsculas |
+| `Port 5173 is already in use` | Ya hay una copia de React corriendo: ciérrala con Ctrl+C |
+| `Error: That port is already in use.` | Ya hay una copia de la API corriendo en el puerto 8000 |
+| `python` no se reconoce | Usa `py` o reinstala Python marcando **Add python.exe to PATH** |
+| `npm` no se reconoce | Instala Node.js y abre una terminal nueva |
+
+## Datos de prueba
+
+`cargar_datos` crea 4 categorías, 20 productos (uno sin stock y uno no disponible) y estos
+usuarios. Se puede ejecutar varias veces sin duplicar datos.
+
+| Usuario | Contraseña | Rol |
+|---|---|---|
+| `encargado` | `Fiores2026` | Encargado |
+| `cliente1` | `Fiores2026` | Cliente |
+| `cliente2` | `Fiores2026` | Cliente |
+
+La contraseña sale de `DEMO_PASSWORD` y es solo para estas cuentas de demostración; no es la
+clave de ningún administrador. `cargar_datos` no cambia la contraseña de usuarios que ya
+existen.
+
+## Aplicación React
+
+Guarda los tokens en el navegador, los envía en cada petición
+y renueva el de acceso cuando vence; si no puede, vuelve a la pantalla de inicio de sesión.
+
+Cada rol tiene sus rutas: sin sesión, cualquier página lleva al inicio de sesión y, al ingresar,
+vuelve a la que se pedía; un cliente que abre una dirección del encargado ve «Acceso denegado».
+El menú muestra el usuario conectado, su rol y el botón para cerrar sesión.
+
+El cliente ve el catálogo con buscador, filtro por categoría, precios en pesos chilenos (por
+ejemplo, $1.500) y los productos agotados marcados.
+El carrito se guarda en el navegador para cada cliente, muestra sus unidades en el menú y no
+permite superar el stock ni 10 unidades; se vacía al cerrar sesión.
+Al confirmar el pedido se indica la hora de retiro y una observación opcional; los errores que
+devuelve la API se muestran bajo cada campo.
+En **Mis pedidos** el cliente ve su historial con el detalle y el total, y puede cancelar un
+pedido Pendiente después de confirmarlo.
+
+El encargado gestiona los productos (listar con búsqueda y filtros, crear, editar y eliminar
+con confirmación). Los errores de validación de la API se muestran bajo cada campo, y si un
+producto figura en un pedido se informa que no se puede eliminar.
+En **Pedidos del día** ve los pedidos de hoy, los filtra por estado y los avanza al estado
+siguiente con un botón.
+
+## Páginas de Django (Evaluación N°3)
+
+La API también sirve las páginas originales de Django en <http://127.0.0.1:8000/>.
+
+Todas las páginas exigen iniciar sesión. La sesión expira 30 minutos después de iniciarla.
+
+Hay dos roles: **cliente** y **encargado** (`is_staff`). Cada uno accede solo a sus páginas.
+
+### Funciones del cliente
+
+El cliente ve en el catálogo los productos disponibles de categorías activas, con búsqueda
+por nombre y filtro por categoría.
+
+El cliente arma su pedido en un carrito guardado en su sesión. Cada cantidad está limitada por
+el stock y el carrito admite hasta 10 unidades en total.
+
+Al confirmar se indica una hora de retiro del mismo día, entre las 08:00 y las 18:00 y con al
+menos 20 minutos de anticipación. Si falta stock no se crea el pedido ni se descuenta nada.
+
+En **Mis pedidos** el cliente ve solo su historial, con el detalle y el total de cada pedido.
+Puede cancelar un pedido Pendiente, lo que repone el stock.
+
+### Funciones del encargado
+
+El encargado gestiona categorías y productos desde la aplicación. Eliminar pide confirmación.
+No se puede eliminar una categoría con productos ni un producto que figure en un pedido.
+El código del producto usa el formato `CAF-000`, el precio va de $100 a $20.000 y el stock
+no puede ser negativo. La lista de productos permite buscar por nombre o código y filtrar por
+categoría y disponibilidad.
+
+En **Pedidos del día** el encargado ve los pedidos de hoy, los filtra por estado y los avanza
+en orden: Pendiente, En preparación, Listo y Entregado, sin retroceder ni saltarse estados.
+
+## API REST
+
+La API está bajo el prefijo `/api/`. Sus listas se entregan paginadas, con 10 elementos
+por página.
 
 ### Autenticación de la API
 
@@ -84,59 +285,6 @@ Los estados avanzan en orden: `PENDIENTE`, `EN_PREPARACION`, `LISTO` y `ENTREGAD
 retroceder ni saltarse ninguno. Cada pedido indica su `siguiente_estado` (null si ya no avanza).
 El cliente recibe 403.
 
-## Front end (React)
-
-La aplicación React está en `frontend/`. Desde esa carpeta, con la API funcionando:
-
-```powershell
-npm install
-Copy-Item .env.example .env   # solo la primera vez; VITE_API_URL apunta a la API
-npm run dev
-```
-
-Queda en <http://localhost:5173/>. Guarda los tokens en el navegador, los envía en cada petición
-y renueva el de acceso cuando vence; si no puede, vuelve a la pantalla de inicio de sesión.
-
-Cada rol tiene sus rutas: sin sesión, cualquier página lleva al inicio de sesión y, al ingresar,
-vuelve a la que se pedía; un cliente que abre una dirección del encargado ve «Acceso denegado».
-El menú muestra el usuario conectado, su rol y el botón para cerrar sesión.
-
-El cliente ve el catálogo con buscador, filtro por categoría, precios en pesos chilenos (por
-ejemplo, $1.500) y los productos agotados marcados.
-El carrito se guarda en el navegador para cada cliente, muestra sus unidades en el menú y no
-permite superar el stock ni 10 unidades; se vacía al cerrar sesión.
-Al confirmar el pedido se indica la hora de retiro y una observación opcional; los errores que
-devuelve la API se muestran bajo cada campo.
-En **Mis pedidos** el cliente ve su historial con el detalle y el total, y puede cancelar un
-pedido Pendiente después de confirmarlo.
-
-El encargado gestiona los productos (listar con búsqueda y filtros, crear, editar y eliminar
-con confirmación). Los errores de validación de la API se muestran bajo cada campo, y si un
-producto figura en un pedido se informa que no se puede eliminar.
-En **Pedidos del día** ve los pedidos de hoy, los filtra por estado y los avanza al estado
-siguiente con un botón.
-
-## Ejecutar en local (Windows, PowerShell)
-
-Desde la carpeta `backend`:
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-Copy-Item .env.example .env   # solo la primera vez; completa SECRET_KEY
-.\.venv\Scripts\python.exe manage.py migrate
-.\.venv\Scripts\python.exe manage.py cargar_datos
-.\.venv\Scripts\python.exe manage.py runserver
-```
-
-La aplicación queda en <http://127.0.0.1:8000/>.
-
-Para generar una `SECRET_KEY`:
-
-```powershell
-python -c "import secrets; print(secrets.token_urlsafe(50))"
-```
-
 ## Variables de entorno
 
 Se leen del entorno o de `backend/.env`, que no se sube al repositorio.
@@ -149,52 +297,6 @@ Se leen del entorno o de `backend/.env`, que no se sube al repositorio.
 | `CORS_ALLOWED_ORIGINS` | Direcciones del front end que pueden llamar a la API | Ninguna |
 | `DATABASE_URL` | Conexión a PostgreSQL | SQLite en `backend/db.sqlite3` |
 | `DEMO_PASSWORD` | Contraseña de los usuarios de prueba | `cargar_datos` no se ejecuta |
-
-## Datos de prueba
-
-`cargar_datos` crea 4 categorías, 20 productos (uno sin stock y uno no disponible) y estos
-usuarios. Se puede ejecutar varias veces sin duplicar datos.
-
-| Usuario | Contraseña | Rol |
-|---|---|---|
-| `encargado` | `Fiores2026` | Encargado |
-| `cliente1` | `Fiores2026` | Cliente |
-| `cliente2` | `Fiores2026` | Cliente |
-
-La contraseña sale de `DEMO_PASSWORD` y es solo para estas cuentas de demostración; no es la
-clave de ningún administrador. `cargar_datos` no cambia la contraseña de usuarios que ya
-existen.
-
-## Inicio de sesión y roles
-
-Todas las páginas exigen iniciar sesión. La sesión expira 30 minutos después de iniciarla.
-
-Hay dos roles: **cliente** y **encargado** (`is_staff`). Cada uno accede solo a sus páginas.
-
-## Funciones del cliente
-
-El cliente ve en el catálogo los productos disponibles de categorías activas, con búsqueda
-por nombre y filtro por categoría.
-
-El cliente arma su pedido en un carrito guardado en su sesión. Cada cantidad está limitada por
-el stock y el carrito admite hasta 10 unidades en total.
-
-Al confirmar se indica una hora de retiro del mismo día, entre las 08:00 y las 18:00 y con al
-menos 20 minutos de anticipación. Si falta stock no se crea el pedido ni se descuenta nada.
-
-En **Mis pedidos** el cliente ve solo su historial, con el detalle y el total de cada pedido.
-Puede cancelar un pedido Pendiente, lo que repone el stock.
-
-## Funciones del encargado
-
-El encargado gestiona categorías y productos desde la aplicación. Eliminar pide confirmación.
-No se puede eliminar una categoría con productos ni un producto que figure en un pedido.
-El código del producto usa el formato `CAF-000`, el precio va de $100 a $20.000 y el stock
-no puede ser negativo. La lista de productos permite buscar por nombre o código y filtrar por
-categoría y disponibilidad.
-
-En **Pedidos del día** el encargado ve los pedidos de hoy, los filtra por estado y los avanza
-en orden: Pendiente, En preparación, Listo y Entregado, sin retroceder ni saltarse estados.
 
 ## Django Admin
 
