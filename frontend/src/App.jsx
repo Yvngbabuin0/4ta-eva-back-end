@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router'
 import { useAuth } from './auth.jsx'
 import Layout from './components/Layout.jsx'
 import { RutaProtegida, SoloRol } from './components/Rutas.jsx'
+import Catalogo from './pages/Catalogo.jsx'
 import Login from './pages/Login.jsx'
 import NoEncontrada from './pages/NoEncontrada.jsx'
 import Provisional from './pages/Provisional.jsx'
@@ -21,7 +22,7 @@ export default function App() {
       <Route element={<RutaProtegida><Layout /></RutaProtegida>}>
         <Route index element={<Inicio />} />
         <Route element={<SoloRol rol="cliente" />}>
-          <Route path="catalogo" element={<Provisional titulo="Catálogo" />} />
+          <Route path="catalogo" element={<Catalogo />} />
           <Route path="carrito" element={<Provisional titulo="Carrito" />} />
           <Route path="mis-pedidos" element={<Provisional titulo="Mis pedidos" />} />
         </Route>

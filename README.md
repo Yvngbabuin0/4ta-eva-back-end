@@ -101,6 +101,9 @@ Cada rol tiene sus rutas: sin sesión, cualquier página lleva al inicio de sesi
 vuelve a la que se pedía; un cliente que abre una dirección del encargado ve «Acceso denegado».
 El menú muestra el usuario conectado, su rol y el botón para cerrar sesión.
 
+El cliente ve el catálogo con buscador, filtro por categoría, precios en pesos chilenos (por
+ejemplo, $1.500) y los productos agotados marcados.
+
 ## Ejecutar en local (Windows, PowerShell)
 
 Desde la carpeta `backend`:

@@ -63,3 +63,15 @@ button:disabled { opacity: .6; cursor: progress; }
 .mensaje { padding: .6rem .9rem; border-radius: 6px; }
 .mensaje.error { background: var(--error-fondo); color: var(--error-texto); }
 .mensaje.info { background: var(--info-fondo); color: var(--info-texto); }
+
+.filtros { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+.filtros input { flex: 1 1 14rem; width: auto; }
+.filtros select { flex: 0 1 14rem; width: auto; }
+.grilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1rem; }
+.grilla .tarjeta h2 { font-size: 1.05rem; margin: 0 0 .25rem; }
+.grilla .tarjeta p { margin: .25rem 0; }
+.apagado { color: #6b5d59; }
+.precio { font-weight: 700; }
+.agotado { color: #a4161a; font-weight: 700; }
+.paginacion { display: flex; gap: .75rem; align-items: center; justify-content: center; margin-top: 1rem; }
+[aria-busy="true"] { opacity: .6; }

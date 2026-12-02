@@ -41,7 +41,8 @@ async function pedir(ruta, { method = 'GET', body, token } = {}) {
   if (token) headers.Authorization = `Bearer ${token}`
   let respuesta
   try {
-    respuesta = await fetch(`${API_URL}${ruta}`, {
+    const url = /^https?:\/\//.test(ruta) ? ruta : `${API_URL}${ruta}`
+    respuesta = await fetch(url, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -95,4 +96,15 @@ export async function iniciarSesion(username, password) {
   })
   if (!respuesta.ok) throw new ApiError(respuesta.status, data)
   tokens.guardar(data)
+}
+
+/** Recorre todas las páginas de una lista y devuelve sus elementos juntos. */
+export async function todasLasPaginas(ruta) {
+  const elementos = []
+  for (let siguiente = ruta; siguiente; ) {
+    const pagina = await api(siguiente)
+    elementos.push(...pagina.results)
+    siguiente = pagina.next
+  }
+  return elementos
 }
