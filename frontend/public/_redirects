@@ -1,0 +1,2 @@
+# Cloudflare Pages: cualquier ruta de la aplicación carga index.html (React Router la resuelve).
+/*    /index.html   200
