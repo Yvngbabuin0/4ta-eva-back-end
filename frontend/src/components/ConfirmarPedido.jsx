@@ -1,14 +1,6 @@
 import { useState } from 'react'
-import { api } from '../api.js'
+import { api, textoDe } from '../api.js'
 import { useCarrito } from '../carrito.jsx'
-
-/** Junta en un texto los mensajes de un error anidado de la API. */
-function textoDe(valor) {
-  if (typeof valor === 'string') return valor
-  if (Array.isArray(valor)) return valor.map(textoDe).join(' ')
-  if (valor && typeof valor === 'object') return Object.values(valor).map(textoDe).join(' ')
-  return ''
-}
 
 /**
  * Formulario de hora de retiro y observación. Las reglas (horario, anticipación, stock y

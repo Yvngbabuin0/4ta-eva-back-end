@@ -110,6 +110,10 @@ devuelve la API se muestran bajo cada campo.
 En **Mis pedidos** el cliente ve su historial con el detalle y el total, y puede cancelar un
 pedido Pendiente después de confirmarlo.
 
+El encargado gestiona los productos (listar con búsqueda y filtros, crear, editar y eliminar
+con confirmación). Los errores de validación de la API se muestran bajo cada campo, y si un
+producto figura en un pedido se informa que no se puede eliminar.
+
 ## Ejecutar en local (Windows, PowerShell)
 
 Desde la carpeta `backend`:

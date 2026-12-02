@@ -108,3 +108,11 @@ export async function todasLasPaginas(ruta) {
   }
   return elementos
 }
+
+/** Junta en un texto los mensajes de un error de la API (lista u objeto anidado). */
+export function textoDe(valor) {
+  if (typeof valor === 'string') return valor
+  if (Array.isArray(valor)) return valor.map(textoDe).join(' ')
+  if (valor && typeof valor === 'object') return Object.values(valor).map(textoDe).join(' ')
+  return ''
+}

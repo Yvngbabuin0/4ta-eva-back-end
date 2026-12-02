@@ -98,3 +98,9 @@ th, td { border-bottom: 1px solid var(--borde); padding: .5rem; text-align: left
 .estado-listo, .estado-entregado { background: var(--exito-fondo); color: var(--exito-texto); }
 .estado-cancelado { background: var(--error-fondo); color: var(--error-texto); }
 button.peligro { background: #a4161a; }
+.titulo-con-accion { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; justify-content: space-between; }
+.boton { background: var(--marca); color: #fff; border-radius: 6px; padding: .55rem 1rem; text-decoration: none; display: inline-block; }
+.angosto-form { max-width: 480px; }
+.casilla { display: flex !important; flex-direction: row; gap: .5rem; align-items: center; font-weight: 600; }
+.casilla input { width: auto; }
+.acciones a, .formulario a { color: var(--marca); font-weight: 600; }
