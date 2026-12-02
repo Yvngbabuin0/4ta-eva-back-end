@@ -5,6 +5,7 @@ import { RutaProtegida, SoloRol } from './components/Rutas.jsx'
 import Carrito from './pages/Carrito.jsx'
 import Catalogo from './pages/Catalogo.jsx'
 import Login from './pages/Login.jsx'
+import MisPedidos from './pages/MisPedidos.jsx'
 import NoEncontrada from './pages/NoEncontrada.jsx'
 import Provisional from './pages/Provisional.jsx'
 
@@ -25,7 +26,7 @@ export default function App() {
         <Route element={<SoloRol rol="cliente" />}>
           <Route path="catalogo" element={<Catalogo />} />
           <Route path="carrito" element={<Carrito />} />
-          <Route path="mis-pedidos" element={<Provisional titulo="Mis pedidos" />} />
+          <Route path="mis-pedidos" element={<MisPedidos />} />
         </Route>
         <Route element={<SoloRol rol="encargado" />}>
           <Route path="encargado/pedidos" element={<Provisional titulo="Pedidos del día" />} />

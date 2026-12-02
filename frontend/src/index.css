@@ -91,3 +91,10 @@ th, td { border-bottom: 1px solid var(--borde); padding: .5rem; text-align: left
 .formulario small { font-weight: 400; }
 .error-campo { color: #a4161a; }
 [aria-invalid="true"] { border-color: #a4161a; }
+.pedido { margin-bottom: 1rem; }
+.pedido h2 { font-size: 1.1rem; margin: 0 0 .25rem; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.estado { font-size: .85rem; font-weight: 600; padding: .1rem .55rem; border-radius: 999px; background: var(--info-fondo); color: var(--info-texto); }
+.estado-pendiente { background: #fff4d6; color: #6b4e00; }
+.estado-listo, .estado-entregado { background: var(--exito-fondo); color: var(--exito-texto); }
+.estado-cancelado { background: var(--error-fondo); color: var(--error-texto); }
+button.peligro { background: #a4161a; }

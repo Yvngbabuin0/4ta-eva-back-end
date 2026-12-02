@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { api } from '../api.js'
 import ConfirmarPedido from '../components/ConfirmarPedido.jsx'
 import { MAXIMO_UNIDADES, useCarrito } from '../carrito.jsx'
@@ -9,6 +9,7 @@ export default function Carrito() {
   const { lineas, unidades, total, fijar, quitar, vaciar, actualizar } = useCarrito()
   const [aviso, setAviso] = useState(null) // { tipo: 'exito' | 'error', texto }
   const [actualizando, setActualizando] = useState(lineas.length > 0)
+  const navegar = useNavigate()
 
   // Trae el precio y el stock vigentes de cada producto del carrito.
   const refrescar = useCallback(() => {
@@ -33,9 +34,13 @@ export default function Carrito() {
   useEffect(refrescar, [])
 
   function alConfirmar(pedido) {
-    setAviso({
-      tipo: 'exito',
-      texto: `Pedido #${pedido.id} confirmado: total ${clp(pedido.total)}, retiro a las ${pedido.hora_retiro.slice(0, 5)}.`,
+    navegar('/mis-pedidos', {
+      state: {
+        aviso: {
+          tipo: 'exito',
+          texto: `Pedido #${pedido.id} confirmado: total ${clp(pedido.total)}, retiro a las ${pedido.hora_retiro.slice(0, 5)}.`,
+        },
+      },
     })
   }
 

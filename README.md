@@ -107,6 +107,8 @@ El carrito se guarda en el navegador para cada cliente, muestra sus unidades en 
 permite superar el stock ni 10 unidades; se vacía al cerrar sesión.
 Al confirmar el pedido se indica la hora de retiro y una observación opcional; los errores que
 devuelve la API se muestran bajo cada campo.
+En **Mis pedidos** el cliente ve su historial con el detalle y el total, y puede cancelar un
+pedido Pendiente después de confirmarlo.
 
 ## Ejecutar en local (Windows, PowerShell)
 
