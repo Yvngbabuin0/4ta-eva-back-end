@@ -7,9 +7,9 @@ import Catalogo from './pages/Catalogo.jsx'
 import Login from './pages/Login.jsx'
 import MisPedidos from './pages/MisPedidos.jsx'
 import NoEncontrada from './pages/NoEncontrada.jsx'
+import PedidosDia from './pages/encargado/PedidosDia.jsx'
 import ProductoFormulario from './pages/encargado/ProductoFormulario.jsx'
 import Productos from './pages/encargado/Productos.jsx'
-import Provisional from './pages/Provisional.jsx'
 
 // Página de inicio de cada rol.
 export const INICIO = { cliente: '/catalogo', encargado: '/encargado/pedidos' }
@@ -31,7 +31,7 @@ export default function App() {
           <Route path="mis-pedidos" element={<MisPedidos />} />
         </Route>
         <Route element={<SoloRol rol="encargado" />}>
-          <Route path="encargado/pedidos" element={<Provisional titulo="Pedidos del día" />} />
+          <Route path="encargado/pedidos" element={<PedidosDia />} />
           <Route path="encargado/productos" element={<Productos />} />
           <Route path="encargado/productos/nuevo" element={<ProductoFormulario />} />
           <Route path="encargado/productos/:id/editar" element={<ProductoFormulario />} />

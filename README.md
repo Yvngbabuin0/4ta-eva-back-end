@@ -113,6 +113,8 @@ pedido Pendiente después de confirmarlo.
 El encargado gestiona los productos (listar con búsqueda y filtros, crear, editar y eliminar
 con confirmación). Los errores de validación de la API se muestran bajo cada campo, y si un
 producto figura en un pedido se informa que no se puede eliminar.
+En **Pedidos del día** ve los pedidos de hoy, los filtra por estado y los avanza al estado
+siguiente con un botón.
 
 ## Ejecutar en local (Windows, PowerShell)
 
