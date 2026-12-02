@@ -21,6 +21,14 @@ def lista_de_entorno(nombre, por_defecto=''):
 SECRET_KEY = os.environ['SECRET_KEY']
 DEBUG = os.environ.get('DEBUG', 'False') == 'True'
 ALLOWED_HOSTS = lista_de_entorno('ALLOWED_HOSTS', 'localhost,127.0.0.1')
+# Orígenes https desde los que se envían formularios de Django (Admin y páginas).
+CSRF_TRUSTED_ORIGINS = lista_de_entorno('CSRF_TRUSTED_ORIGINS')
+
+# Render informa el dominio del servicio; se agrega sin tener que escribirlo a mano.
+RENDER_EXTERNAL_HOSTNAME = os.environ.get('RENDER_EXTERNAL_HOSTNAME')
+if RENDER_EXTERNAL_HOSTNAME:
+    ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
+    CSRF_TRUSTED_ORIGINS.append(f'https://{RENDER_EXTERNAL_HOSTNAME}')
 
 # Direcciones del front end que pueden llamar a la API desde el navegador.
 CORS_ALLOWED_ORIGINS = lista_de_entorno('CORS_ALLOWED_ORIGINS')
@@ -43,6 +51,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',  # archivos estáticos sin servidor aparte
     'django.contrib.sessions.middleware.SessionMiddleware',
     'corsheaders.middleware.CorsMiddleware',  # antes de CommonMiddleware
     'django.middleware.common.CommonMiddleware',
@@ -125,6 +134,11 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
 
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'  # destino de collectstatic en el despliegue
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedStaticFilesStorage'},
+}
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
@@ -154,3 +168,8 @@ SIMPLE_JWT = {
     # Renovar no entrega otro token de refresco: pasado un día hay que volver a ingresar.
     'REFRESH_TOKEN_LIFETIME': timedelta(days=1),
 }
+
+# Producción (DEBUG desactivado): el proxy de Render termina HTTPS y avisa con este encabezado.
+SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = not DEBUG  # cookies solo por HTTPS
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')

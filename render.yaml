@@ -1,0 +1,26 @@
+# Blueprint de Render para la API. Las claves secretas se ingresan en el panel de Render.
+services:
+  - type: web
+    name: cafeteria-fiores-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: >-
+      pip install -r requirements.txt &&
+      python manage.py collectstatic --no-input &&
+      python manage.py migrate --no-input &&
+      python manage.py cargar_datos
+    startCommand: gunicorn config.wsgi:application
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13"
+      - key: SECRET_KEY
+        generateValue: true  # Render la genera; no queda en el repositorio
+      - key: DEBUG
+        value: "False"
+      - key: DATABASE_URL
+        sync: false  # se pega en el panel: conexión "Session pooler" de Supabase
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false  # se pega en el panel: dirección de Cloudflare Pages
+      - key: DEMO_PASSWORD
+        value: Fiores2026  # pública: solo cuentas de demostración (ver README)

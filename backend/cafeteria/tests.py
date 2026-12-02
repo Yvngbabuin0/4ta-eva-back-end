@@ -984,13 +984,15 @@ class ConfiguracionPorEntorno(SimpleTestCase):
         codigo = (
             'import json; from config import settings as s; '
             'print(json.dumps({n: getattr(s, n) for n in '
-            '["SECRET_KEY", "DEBUG", "ALLOWED_HOSTS", "CORS_ALLOWED_ORIGINS"]} '
+            '["SECRET_KEY", "DEBUG", "ALLOWED_HOSTS", "CORS_ALLOWED_ORIGINS", '
+            '"CSRF_TRUSTED_ORIGINS", "SESSION_COOKIE_SECURE", "CSRF_COOKIE_SECURE"]} '
             '| {"base": {k: str(v) for k, v in s.DATABASES["default"].items()}}))'
         )
         # Las variables definidas aquí tienen prioridad sobre el archivo .env.
         entorno = {**os.environ, 'SECRET_KEY': 'clave-solo-de-prueba', 'DEBUG': '',
                    'ALLOWED_HOSTS': 'localhost', 'CORS_ALLOWED_ORIGINS': '',
-                   'DATABASE_URL': '', **variables}
+                   'DATABASE_URL': '', 'CSRF_TRUSTED_ORIGINS': '',
+                   'RENDER_EXTERNAL_HOSTNAME': '', **variables}
         salida = subprocess.run(
             [sys.executable, '-c', codigo], cwd=settings.BASE_DIR, env=entorno,
             capture_output=True, text=True, check=True).stdout
@@ -1010,6 +1012,18 @@ class ConfiguracionPorEntorno(SimpleTestCase):
         s = self.cargar()
         self.assertIs(s['DEBUG'], False)
         self.assertEqual(s['CORS_ALLOWED_ORIGINS'], [])
+
+    def test_en_render_agrega_su_dominio(self):
+        s = self.cargar(RENDER_EXTERNAL_HOSTNAME='fiores-api.onrender.com')
+        self.assertEqual(s['ALLOWED_HOSTS'], ['localhost', 'fiores-api.onrender.com'])
+        self.assertEqual(s['CSRF_TRUSTED_ORIGINS'], ['https://fiores-api.onrender.com'])
+
+    def test_sin_depuracion_las_cookies_son_seguras(self):
+        produccion = self.cargar(DEBUG='False')
+        desarrollo = self.cargar(DEBUG='True')
+        for nombre in ['SESSION_COOKIE_SECURE', 'CSRF_COOKIE_SECURE']:
+            self.assertIs(produccion[nombre], True)
+            self.assertIs(desarrollo[nombre], False)
 
     def test_sin_database_url_usa_sqlite(self):
         base = self.cargar()['base']
