@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api.js'
+import ConfirmarPedido from '../components/ConfirmarPedido.jsx'
 import { MAXIMO_UNIDADES, useCarrito } from '../carrito.jsx'
 import { clp } from '../formato.js'
 
@@ -9,10 +10,11 @@ export default function Carrito() {
   const [aviso, setAviso] = useState(null) // { tipo: 'exito' | 'error', texto }
   const [actualizando, setActualizando] = useState(lineas.length > 0)
 
-  // Al entrar, trae el precio y el stock vigentes de cada producto del carrito.
-  useEffect(() => {
+  // Trae el precio y el stock vigentes de cada producto del carrito.
+  const refrescar = useCallback(() => {
     const ids = lineas.map((l) => l.id)
     if (ids.length === 0) return
+    setActualizando(true)
     Promise.all(ids.map((id) => api(`/productos/${id}/`).catch((e) => (e.status === 404 ? null : Promise.reject(e)))))
       .then((productos) => {
         const vigentes = Object.fromEntries(productos.filter(Boolean).map((p) => [p.id, p]))
@@ -24,9 +26,18 @@ export default function Carrito() {
       })
       .catch((e) => setAviso({ tipo: 'error', texto: `No se pudieron actualizar los precios: ${e.message}` }))
       .finally(() => setActualizando(false))
-    // Solo al entrar a la página.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [lineas, actualizar])
+
+  // Al entrar a la página.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(refrescar, [])
+
+  function alConfirmar(pedido) {
+    setAviso({
+      tipo: 'exito',
+      texto: `Pedido #${pedido.id} confirmado: total ${clp(pedido.total)}, retiro a las ${pedido.hora_retiro.slice(0, 5)}.`,
+    })
+  }
 
   function cambiar(linea, cantidad) {
     const error = fijar(linea, cantidad)
@@ -91,6 +102,7 @@ export default function Carrito() {
           <p className="precio">Total: {clp(total)}</p>
           <p className="apagado">{unidades} de {MAXIMO_UNIDADES} unidades permitidas por pedido.</p>
           <button className="secundario" onClick={vaciarCarrito}>Vaciar carrito</button>
+          <ConfirmarPedido alConfirmar={alConfirmar} alFallarStock={refrescar} />
         </>
       )}
     </>

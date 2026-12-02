@@ -86,3 +86,8 @@ th, td { border-bottom: 1px solid var(--borde); padding: .5rem; text-align: left
 .cantidad button { padding: .2rem .65rem; }
 .cantidad span { min-width: 1.5rem; text-align: center; }
 .contenido button.secundario { border: 1px solid var(--marca); }
+.confirmar { margin-top: 1.5rem; max-width: 480px; }
+.confirmar h2 { margin: 0; font-size: 1.15rem; }
+.formulario small { font-weight: 400; }
+.error-campo { color: #a4161a; }
+[aria-invalid="true"] { border-color: #a4161a; }

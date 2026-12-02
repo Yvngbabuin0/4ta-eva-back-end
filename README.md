@@ -105,6 +105,8 @@ El cliente ve el catálogo con buscador, filtro por categoría, precios en pesos
 ejemplo, $1.500) y los productos agotados marcados.
 El carrito se guarda en el navegador para cada cliente, muestra sus unidades en el menú y no
 permite superar el stock ni 10 unidades; se vacía al cerrar sesión.
+Al confirmar el pedido se indica la hora de retiro y una observación opcional; los errores que
+devuelve la API se muestran bajo cada campo.
 
 ## Ejecutar en local (Windows, PowerShell)
 
