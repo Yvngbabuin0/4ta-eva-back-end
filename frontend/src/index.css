@@ -8,6 +8,8 @@
   --error-texto: #7f1d1d;
   --info-fondo: #eef2f7;
   --info-texto: #1e3a5f;
+  --exito-fondo: #e3f4e6;
+  --exito-texto: #14532d;
   font-family: system-ui, sans-serif;
   line-height: 1.5;
   color: var(--texto);
@@ -75,3 +77,12 @@ button:disabled { opacity: .6; cursor: progress; }
 .agotado { color: #a4161a; font-weight: 700; }
 .paginacion { display: flex; gap: .75rem; align-items: center; justify-content: center; margin-top: 1rem; }
 [aria-busy="true"] { opacity: .6; }
+.mensaje.exito { background: var(--exito-fondo); color: var(--exito-texto); }
+.acciones { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .5rem; }
+.tabla { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; background: var(--superficie); }
+th, td { border-bottom: 1px solid var(--borde); padding: .5rem; text-align: left; }
+.cantidad { display: flex; align-items: center; gap: .5rem; }
+.cantidad button { padding: .2rem .65rem; }
+.cantidad span { min-width: 1.5rem; text-align: center; }
+.contenido button.secundario { border: 1px solid var(--marca); }

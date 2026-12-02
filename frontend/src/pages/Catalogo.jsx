@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, todasLasPaginas } from '../api.js'
+import { useCarrito } from '../carrito.jsx'
 import { clp } from '../formato.js'
 
 const POR_PAGINA = 10
@@ -10,6 +11,8 @@ export default function Catalogo() {
   const [consulta, setConsulta] = useState({ q: '', categoria: '', pagina: 1 })
   const [estado, setEstado] = useState({ cargando: true, error: '', datos: null })
   const [intento, setIntento] = useState(0)
+  const { agregar, cantidadDe } = useCarrito()
+  const [aviso, setAviso] = useState(null) // resultado de la última vez que se agregó
 
   // La API solo entrega al cliente las categorías activas.
   useEffect(() => {
@@ -39,6 +42,13 @@ export default function Catalogo() {
     }
   }, [consulta, intento])
 
+  function agregarAlCarrito(producto) {
+    const problema = agregar(producto)
+    setAviso(problema
+      ? { tipo: 'error', texto: problema }
+      : { tipo: 'exito', texto: `«${producto.nombre}» se agregó al carrito.` })
+  }
+
   const { cargando, error, datos } = estado
   const paginas = datos ? Math.max(1, Math.ceil(datos.count / POR_PAGINA)) : 1
 
@@ -65,6 +75,11 @@ export default function Catalogo() {
         </select>
       </div>
 
+      {aviso && (
+        <p className={`mensaje ${aviso.tipo}`} role={aviso.tipo === 'error' ? 'alert' : 'status'}>
+          {aviso.texto}
+        </p>
+      )}
       {error && (
         <p className="mensaje error" role="alert">
           No se pudo cargar el catálogo: {error}{' '}
@@ -81,7 +96,16 @@ export default function Catalogo() {
               <h2>{p.nombre}</h2>
               <p className="apagado">{p.categoria_nombre}</p>
               <p className="precio">{clp(p.precio)}</p>
-              {p.stock === 0 && <p className="agotado">Agotado</p>}
+              {p.stock === 0 ? (
+                <p className="agotado">Agotado</p>
+              ) : (
+                <div className="acciones">
+                  <button onClick={() => agregarAlCarrito(p)}>Agregar</button>
+                  {cantidadDe(p.id) > 0 && (
+                    <span className="apagado">En el carrito: {cantidadDe(p.id)}</span>
+                  )}
+                </div>
+              )}
             </article>
           ))}
         </div>

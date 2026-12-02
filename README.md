@@ -103,6 +103,8 @@ El menú muestra el usuario conectado, su rol y el botón para cerrar sesión.
 
 El cliente ve el catálogo con buscador, filtro por categoría, precios en pesos chilenos (por
 ejemplo, $1.500) y los productos agotados marcados.
+El carrito se guarda en el navegador para cada cliente, muestra sus unidades en el menú y no
+permite superar el stock ni 10 unidades; se vacía al cerrar sesión.
 
 ## Ejecutar en local (Windows, PowerShell)
 
