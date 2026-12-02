@@ -16,6 +16,21 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--fondo); }
 
+.cabecera {
+  background: var(--marca);
+  color: #fff;
+  padding: .75rem 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem 1.5rem;
+  align-items: center;
+}
+.cabecera nav { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
+.cabecera a { color: #fff; }
+.cabecera a.active { font-weight: 700; text-underline-offset: .3em; }
+.sesion { margin-left: auto; display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+button.secundario { background: #fff; color: var(--marca); }
+
 .contenido { max-width: 960px; margin: 0 auto; padding: 1rem; }
 .angosto { max-width: 420px; }
 

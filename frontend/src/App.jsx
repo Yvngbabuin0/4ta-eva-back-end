@@ -1,19 +1,36 @@
+import { Navigate, Route, Routes } from 'react-router'
 import { useAuth } from './auth.jsx'
+import Layout from './components/Layout.jsx'
+import { RutaProtegida, SoloRol } from './components/Rutas.jsx'
 import Login from './pages/Login.jsx'
+import NoEncontrada from './pages/NoEncontrada.jsx'
+import Provisional from './pages/Provisional.jsx'
+
+// Página de inicio de cada rol.
+export const INICIO = { cliente: '/catalogo', encargado: '/encargado/pedidos' }
+
+function Inicio() {
+  const { usuario } = useAuth()
+  return <Navigate to={INICIO[usuario.rol]} replace />
+}
 
 export default function App() {
-  const { usuario, cargando } = useAuth()
-
-  if (cargando) return <p className="contenido">Cargando…</p>
-  if (!usuario) return <Login />
-
-  // Las rutas por rol, el menú y el cierre de sesión se agregan en el siguiente paso.
   return (
-    <main className="contenido">
-      <h1>Cafetería Fiores</h1>
-      <p>
-        Iniciaste sesión como <strong>{usuario.nombre || usuario.username}</strong> ({usuario.rol}).
-      </p>
-    </main>
+    <Routes>
+      <Route path="/ingresar" element={<Login />} />
+      <Route element={<RutaProtegida><Layout /></RutaProtegida>}>
+        <Route index element={<Inicio />} />
+        <Route element={<SoloRol rol="cliente" />}>
+          <Route path="catalogo" element={<Provisional titulo="Catálogo" />} />
+          <Route path="carrito" element={<Provisional titulo="Carrito" />} />
+          <Route path="mis-pedidos" element={<Provisional titulo="Mis pedidos" />} />
+        </Route>
+        <Route element={<SoloRol rol="encargado" />}>
+          <Route path="encargado/pedidos" element={<Provisional titulo="Pedidos del día" />} />
+          <Route path="encargado/productos" element={<Provisional titulo="Productos" />} />
+        </Route>
+        <Route path="*" element={<NoEncontrada />} />
+      </Route>
+    </Routes>
   )
 }

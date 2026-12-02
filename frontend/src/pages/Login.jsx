@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Navigate, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../auth.jsx'
 
 function mensajeDeError(error) {
@@ -8,7 +9,10 @@ function mensajeDeError(error) {
 }
 
 export default function Login() {
-  const { ingresar, aviso } = useAuth()
+  const { usuario, ingresar, aviso } = useAuth()
+  const navegar = useNavigate()
+  // Página que se quería abrir antes de ingresar; si no hay, el inicio del rol.
+  const desde = useLocation().state?.desde ?? '/'
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [cargando, setCargando] = useState(false)
@@ -20,11 +24,14 @@ export default function Login() {
     setError('')
     try {
       await ingresar(username.trim(), password)
+      navegar(desde, { replace: true })
     } catch (e) {
       setError(mensajeDeError(e))
       setCargando(false)
     }
   }
+
+  if (usuario) return <Navigate to={desde} replace />
 
   return (
     <main className="contenido angosto">

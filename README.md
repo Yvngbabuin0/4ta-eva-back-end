@@ -97,6 +97,10 @@ npm run dev
 Queda en <http://localhost:5173/>. Guarda los tokens en el navegador, los envía en cada petición
 y renueva el de acceso cuando vence; si no puede, vuelve a la pantalla de inicio de sesión.
 
+Cada rol tiene sus rutas: sin sesión, cualquier página lleva al inicio de sesión y, al ingresar,
+vuelve a la que se pedía; un cliente que abre una dirección del encargado ve «Acceso denegado».
+El menú muestra el usuario conectado, su rol y el botón para cerrar sesión.
+
 ## Ejecutar en local (Windows, PowerShell)
 
 Desde la carpeta `backend`:

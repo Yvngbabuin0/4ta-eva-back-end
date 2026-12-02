@@ -8,6 +8,8 @@ export function AuthProvider({ children }) {
   // Si quedó una sesión guardada, primero se comprueba con /api/me/.
   const [cargando, setCargando] = useState(Boolean(tokens.refresh))
   const [aviso, setAviso] = useState('')
+  // true si el usuario cerró sesión por su cuenta (no se recuerda la página en que estaba).
+  const [cerroSesion, setCerroSesion] = useState(false)
 
   useEffect(() => {
     alExpirarSesion(() => {
@@ -25,11 +27,19 @@ export function AuthProvider({ children }) {
     await iniciarSesion(username, password)
     const yo = await api('/me/')
     setAviso('')
+    setCerroSesion(false)
     setUsuario(yo)
   }
 
+  function salir() {
+    tokens.borrar()
+    setAviso('')
+    setCerroSesion(true)
+    setUsuario(null)
+  }
+
   return (
-    <AuthContext.Provider value={{ usuario, cargando, aviso, ingresar }}>
+    <AuthContext.Provider value={{ usuario, cargando, aviso, cerroSesion, ingresar, salir }}>
       {children}
     </AuthContext.Provider>
   )
