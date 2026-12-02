@@ -1,4 +1,6 @@
 # Blueprint de Render para la API. Las claves secretas se ingresan en el panel de Render.
+# Sin DATABASE_URL, Django usa SQLite: la base se crea al publicar (migrate y cargar_datos) y
+# en el plan gratuito vuelve a los datos de prueba cada vez que el servicio se reinicia.
 services:
   - type: web
     name: cafeteria-fiores-api
@@ -18,8 +20,6 @@ services:
         generateValue: true  # Render la genera; no queda en el repositorio
       - key: DEBUG
         value: "False"
-      - key: DATABASE_URL
-        sync: false  # se pega en el panel: conexión "Session pooler" de Supabase
       - key: CORS_ALLOWED_ORIGINS
         sync: false  # se pega en el panel: dirección de Cloudflare Pages
       - key: DEMO_PASSWORD
