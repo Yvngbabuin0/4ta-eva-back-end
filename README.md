@@ -123,7 +123,7 @@ Desde la carpeta `backend`:
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-Copy-Item .env.example .env   # solo la primera vez; completa SECRET_KEY y DEMO_PASSWORD
+Copy-Item .env.example .env   # solo la primera vez; completa SECRET_KEY
 .\.venv\Scripts\python.exe manage.py migrate
 .\.venv\Scripts\python.exe manage.py cargar_datos
 .\.venv\Scripts\python.exe manage.py runserver
@@ -152,9 +152,18 @@ Se leen del entorno o de `backend/.env`, que no se sube al repositorio.
 
 ## Datos de prueba
 
-`cargar_datos` crea 4 categorías, 20 productos (uno sin stock y uno no disponible) y los
-usuarios `encargado`, `cliente1` y `cliente2`. Los tres usan la contraseña definida en
-`DEMO_PASSWORD`. Se puede ejecutar varias veces sin duplicar datos.
+`cargar_datos` crea 4 categorías, 20 productos (uno sin stock y uno no disponible) y estos
+usuarios. Se puede ejecutar varias veces sin duplicar datos.
+
+| Usuario | Contraseña | Rol |
+|---|---|---|
+| `encargado` | `Fiores2026` | Encargado |
+| `cliente1` | `Fiores2026` | Cliente |
+| `cliente2` | `Fiores2026` | Cliente |
+
+La contraseña sale de `DEMO_PASSWORD` y es solo para estas cuentas de demostración; no es la
+clave de ningún administrador. `cargar_datos` no cambia la contraseña de usuarios que ya
+existen.
 
 ## Inicio de sesión y roles
 
