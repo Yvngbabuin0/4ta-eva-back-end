@@ -4,6 +4,26 @@ Aplicación de pedidos para la cafetería: una API REST en Django REST Framework
 `backend`) y una aplicación React con Vite (carpeta `frontend`). Los clientes arman su pedido
 y lo retiran a la hora elegida; el encargado gestiona el catálogo y avanza los pedidos del día.
 
+## Versión publicada
+
+| Parte | Dirección | Servicio |
+|---|---|---|
+| Aplicación React | https://cafeteria-fiores.pages.dev | Cloudflare Pages |
+| API REST | https://cafeteria-fiores-api-d326.onrender.com/api/ | Render |
+| Django Admin | https://cafeteria-fiores-api-d326.onrender.com/admin/ | Render |
+
+Se ingresa con los usuarios de la sección [Datos de prueba](#datos-de-prueba).
+
+- La API usa el plan gratuito de Render: tras 15 minutos sin uso se suspende y la primera
+  petición puede tardar cerca de un minuto.
+- La base de datos es SQLite. En Render vuelve a los datos de prueba cada vez que el servicio
+  se reinicia o se publica de nuevo.
+- La versión publicada funciona con `DEBUG` desactivado; la clave secreta la genera Render y
+  no está en el repositorio.
+- La API se publica con el Blueprint [`render.yaml`](render.yaml). El sitio de Cloudflare Pages
+  usa la carpeta `frontend`, el comando `npm run build`, la salida `dist` y la variable
+  `VITE_API_URL` con la dirección de la API. Ambos se vuelven a publicar con cada push a `main`.
+
 ## Cómo ejecutarlo paso a paso (Windows, PowerShell)
 
 ### 1. Requisitos
