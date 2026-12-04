@@ -226,6 +226,48 @@ en orden: Pendiente, En preparación, Listo y Entregado, sin retroceder ni salta
 La API está bajo el prefijo `/api/`. Sus listas se entregan paginadas, con 10 elementos
 por página.
 
+### Tabla de endpoints
+
+Todas las rutas empiezan con `/api/`, por ejemplo `http://127.0.0.1:8000/api/me/` en local o
+`https://cafeteria-fiores-api-d326.onrender.com/api/me/` en la versión publicada. Salvo el
+login y el refresco, todas exigen `Authorization: Bearer <access>`.
+
+| Método | Ruta | Quién | Qué hace | Respuestas |
+|---|---|---|---|---|
+| `POST` | `auth/login/` | Cualquiera | Inicia sesión y entrega `access` y `refresh` | 200, 400, 401 |
+| `POST` | `auth/refresh/` | Cualquiera | Entrega un nuevo `access` a partir del `refresh` | 200, 400, 401 |
+| `GET` | `me/` | Con sesión | Datos del usuario conectado y su rol | 200, 401 |
+| `GET` | `categorias/` | Con sesión | Lista las categorías (el cliente, solo las activas) | 200 |
+| `POST` | `categorias/` | Encargado | Crea una categoría | 201, 400, 403 |
+| `GET` | `categorias/{id}/` | Con sesión | Muestra una categoría | 200, 404 |
+| `PUT` / `PATCH` | `categorias/{id}/` | Encargado | Edita una categoría | 200, 400, 403, 404 |
+| `DELETE` | `categorias/{id}/` | Encargado | Elimina una categoría | 204, 403, 404, 409 |
+| `GET` | `productos/` | Con sesión | Lista los productos, con `?q=`, `?categoria=` y `?disponible=` | 200, 400 |
+| `POST` | `productos/` | Encargado | Crea un producto | 201, 400, 403 |
+| `GET` | `productos/{id}/` | Con sesión | Muestra un producto | 200, 404 |
+| `PUT` / `PATCH` | `productos/{id}/` | Encargado | Edita un producto | 200, 400, 403, 404 |
+| `DELETE` | `productos/{id}/` | Encargado | Elimina un producto | 204, 403, 404, 409 |
+| `GET` | `pedidos/` | Cliente | Historial de sus pedidos | 200, 403 |
+| `POST` | `pedidos/` | Cliente | Crea un pedido | 201, 400, 403 |
+| `GET` | `pedidos/{id}/` | Cliente | Muestra un pedido propio | 200, 403, 404 |
+| `POST` | `pedidos/{id}/cancelar/` | Cliente | Cancela un pedido Pendiente y repone el stock | 200, 403, 404, 409 |
+| `GET` | `encargado/pedidos/` | Encargado | Pedidos de hoy, con `?estado=` opcional | 200, 400, 403 |
+| `GET` | `encargado/pedidos/{id}/` | Encargado | Muestra un pedido de hoy | 200, 403, 404 |
+| `POST` | `encargado/pedidos/{id}/avanzar/` | Encargado | Avanza el pedido al estado siguiente | 200, 400, 403, 404, 409 |
+
+Qué significa cada código:
+
+| Código | Significado |
+|---|---|
+| 200 / 201 / 204 | Correcto, creado o eliminado |
+| 400 | Datos inválidos: el JSON indica el error de cada campo |
+| 401 | Falta el token, es inválido o venció |
+| 403 | El rol del usuario no puede hacer esa acción |
+| 404 | No existe, o el usuario no puede verlo (por ejemplo, un pedido ajeno) |
+| 409 | Conflicto: eliminar algo en uso, cancelar un pedido no Pendiente o saltarse un estado |
+
+El detalle de cada grupo de endpoints, con los datos que se envían, está a continuación.
+
 ### Autenticación de la API
 
 | Endpoint | Envía | Recibe |
