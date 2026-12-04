@@ -26,9 +26,17 @@ Se ingresa con los usuarios de la sección [Datos de prueba](#datos-de-prueba).
 
 ## Cómo ejecutarlo paso a paso (Windows, PowerShell)
 
-### 1. Requisitos
+Al terminar tendrás dos programas corriendo en tu computador:
 
-Instala estos programas si todavía no los tienes:
+| Parte | Dirección local | Carpeta |
+|---|---|---|
+| API (Django REST Framework) | <http://127.0.0.1:8000/api/> | `backend` |
+| Aplicación React | <http://localhost:5173/> | `frontend` |
+
+React le pide los datos a la API, así que **las dos deben estar encendidas al mismo tiempo**.
+Los pasos 1 a 4 se hacen solo la primera vez; después basta con el paso 5.
+
+### 1. Instalar los requisitos
 
 | Programa | Versión | Para comprobarla |
 |---|---|---|
@@ -36,60 +44,84 @@ Instala estos programas si todavía no los tienes:
 | [Node.js](https://nodejs.org/) | 22 o superior (incluye `npm`) | `node --version` |
 | [Git](https://git-scm.com/) | cualquiera reciente | `git --version` |
 
-Al instalar Python, marca la opción **Add python.exe to PATH**. Si `python` no funciona en la
-terminal, prueba con `py` en su lugar.
+Al instalar Python, marca la opción **Add python.exe to PATH**. Después de instalar, abre una
+terminal nueva y ejecuta los tres comandos de la tabla: cada uno debe mostrar un número de
+versión. Si `python` no funciona, prueba con `py` en su lugar.
 
 ### 2. Descargar el proyecto
+
+Abre PowerShell en la carpeta donde quieras guardarlo, por ejemplo `Documentos`, y ejecuta:
 
 ```powershell
 git clone https://github.com/Yvngbabuin0/4ta-eva-back-end.git
 cd 4ta-eva-back-end
 ```
 
-El proyecto tiene dos carpetas: `backend` (la API en Django) y `frontend` (la aplicación React).
+Esta es la **carpeta raíz** del proyecto. Dentro están `backend` (la API) y `frontend` (React).
 
-### 3. Preparar el back end (solo la primera vez)
+### 3. Preparar la API (solo la primera vez)
 
-Entra a la carpeta del back end:
+Todos los comandos de este paso se ejecutan **dentro de la carpeta `backend`**:
 
 ```powershell
 cd backend
 ```
 
-Crea el entorno virtual e instala las dependencias:
+**3.1. Crea el entorno virtual e instala las dependencias.** El entorno virtual (`.venv`)
+guarda las librerías del proyecto sin mezclarlas con otros proyectos:
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-Crea tu archivo de configuración a partir del ejemplo:
+La instalación termina con `Successfully installed ...`.
+
+**3.2. Crea el archivo de configuración `.env`** a partir del ejemplo:
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Genera una clave secreta:
+**3.3. Genera la clave secreta y guárdala en `.env`.** Este comando crea una clave aleatoria y
+la escribe después de `SECRET_KEY=`:
 
 ```powershell
-python -c "import secrets; print(secrets.token_urlsafe(50))"
+.\.venv\Scripts\python.exe -c "import secrets, pathlib; p = pathlib.Path('.env'); p.write_text(p.read_text(encoding='utf-8').replace('SECRET_KEY=', 'SECRET_KEY=' + secrets.token_urlsafe(50), 1), encoding='utf-8')"
 ```
 
-Abre `backend\.env` con cualquier editor y pega la clave después de `SECRET_KEY=`, sin
-espacios ni comillas. Las demás variables ya traen valores para trabajar en tu computador.
+Si prefieres hacerlo a mano, abre `backend\.env` y pega después de `SECRET_KEY=` cualquier texto
+largo y aleatorio, sin espacios ni comillas. Las demás variables ya traen valores para trabajar
+en tu computador (ver [Variables de entorno](#variables-de-entorno)).
 
-Crea la base de datos y carga los datos de prueba:
+**3.4. Comprueba la configuración:**
+
+```powershell
+.\.venv\Scripts\python.exe manage.py check
+```
+
+Debe responder `System check identified no issues (0 silenced).`
+
+**3.5. Crea la base de datos y carga los datos de prueba:**
 
 ```powershell
 .\.venv\Scripts\python.exe manage.py migrate
 .\.venv\Scripts\python.exe manage.py cargar_datos
 ```
 
-El último comando debe responder `Datos de prueba cargados.`
+`migrate` crea el archivo `db.sqlite3` con las tablas, y `cargar_datos` debe responder
+`Datos de prueba cargados.` Se crean los [usuarios de prueba](#datos-de-prueba).
 
-### 4. Preparar el front end (solo la primera vez)
+**3.6. (Opcional) Crea un superusuario para Django Admin.** Pide un nombre, un correo y una
+contraseña que tú eliges:
 
-Desde la carpeta raíz del proyecto, entra a la carpeta del front end:
+```powershell
+.\.venv\Scripts\python.exe manage.py createsuperuser
+```
+
+### 4. Preparar React (solo la primera vez)
+
+Desde la carpeta `backend`, pasa a la carpeta `frontend`:
 
 ```powershell
 cd ..\frontend
@@ -102,23 +134,30 @@ npm install
 Copy-Item .env.example .env
 ```
 
-`VITE_API_URL` ya apunta a la API local (`http://127.0.0.1:8000/api`).
+`npm install` crea la carpeta `node_modules` y puede tardar uno o dos minutos. El archivo
+`frontend\.env` trae `VITE_API_URL=http://127.0.0.1:8000/api`, la dirección de la API local, y
+no hay que cambiarlo.
 
-### 5. Iniciar la aplicación (cada vez que la uses)
+### 5. Iniciar la aplicación completa (cada vez que la uses)
 
-Necesitas **dos terminales abiertas al mismo tiempo**.
+Abre **dos terminales de PowerShell** y déjalas abiertas mientras usas la aplicación. En cada
+una, primero entra a la carpeta raíz del proyecto con `cd`.
 
-**Terminal 1, la API.** Desde la carpeta `backend`:
+**Terminal 1: la API.**
 
 ```powershell
+cd backend
 .\.venv\Scripts\python.exe manage.py runserver
 ```
 
-Debe aparecer `Starting development server at http://127.0.0.1:8000/`.
+Debe aparecer `Starting development server at http://127.0.0.1:8000/`. Para comprobar que la
+API responde, abre <http://127.0.0.1:8000/api/me/> en el navegador: debe mostrar un mensaje en
+JSON que dice que faltan las credenciales. Es lo esperado, porque la API exige el token.
 
-**Terminal 2, la aplicación React.** Desde la carpeta `frontend`:
+**Terminal 2: la aplicación React.**
 
 ```powershell
+cd frontend
 npm run dev
 ```
 
@@ -126,24 +165,48 @@ Debe aparecer `Local: http://localhost:5173/`.
 
 ### 6. Usar la aplicación
 
-Abre <http://localhost:5173/> en el navegador e ingresa con uno de los
-[usuarios de prueba](#datos-de-prueba). El cliente ve el catálogo, el carrito y sus pedidos; el
-encargado ve los pedidos del día y la gestión de productos.
+Abre <http://localhost:5173/> e ingresa con uno de los [usuarios de prueba](#datos-de-prueba):
+
+- **`cliente1` o `cliente2`:** catálogo, carrito, confirmación del pedido y Mis pedidos.
+- **`encargado`:** gestión de productos y pedidos del día.
 
 Los pedidos se pueden confirmar con retiro entre las 08:00 y las 18:00 (hora de Chile) y al
 menos 20 minutos de anticipación: después de las 17:40 ya no hay una hora válida ese día.
 
+Otras direcciones locales:
+
+| Dirección | Qué es |
+|---|---|
+| <http://127.0.0.1:8000/admin/> | Django Admin, con el superusuario del paso 3.6 |
+| <http://127.0.0.1:8000/> | Las páginas de Django de la Evaluación N°3 |
+
 ### 7. Detener la aplicación
 
-En cada terminal, presiona **Ctrl+C**.
+En cada terminal, presiona **Ctrl+C**. Para volver a usarla otro día, repite solo el paso 5.
+
+### Reiniciar los datos de prueba
+
+Para dejar la base como recién instalada, detén la API y, desde la carpeta `backend`, ejecuta:
+
+```powershell
+Remove-Item db.sqlite3
+.\.venv\Scripts\python.exe manage.py migrate
+.\.venv\Scripts\python.exe manage.py cargar_datos
+```
+
+Esto borra todos los pedidos y cambios hechos en tu computador. El superusuario también se
+borra; si lo necesitas, créalo de nuevo (paso 3.6).
 
 ### Problemas comunes
 
 | Síntoma | Solución |
 |---|---|
 | «No se pudo conectar con el servidor.» al ingresar | La API no está corriendo: inicia la terminal 1 |
-| `KeyError: 'SECRET_KEY'` al iniciar la API | Falta la clave en `backend\.env` (paso 3) |
+| `KeyError: 'SECRET_KEY'` o `The SECRET_KEY setting must not be empty` | Falta la clave en `backend\.env` (paso 3.3) |
 | «Usuario o contraseña incorrectos.» | Revisa la tabla de usuarios de prueba; el usuario va en minúsculas |
+| La terminal de la API muestra `no such table` | Falta crear la base: paso 3.5 |
+| `npm : No se puede cargar el archivo ... npm.ps1` | Windows bloquea los scripts: usa `npm.cmd` en lugar de `npm`, o ejecuta `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
+| Error de CORS en la consola del navegador | Abre React en `http://localhost:5173`; si usas otro puerto, agrégalo a `CORS_ALLOWED_ORIGINS` en `backend\.env` y reinicia la API |
 | `Port 5173 is already in use` | Ya hay una copia de React corriendo: ciérrala con Ctrl+C |
 | `Error: That port is already in use.` | Ya hay una copia de la API corriendo en el puerto 8000 |
 | `python` no se reconoce | Usa `py` o reinstala Python marcando **Add python.exe to PATH** |
@@ -349,7 +412,10 @@ El cliente recibe 403.
 
 ## Variables de entorno
 
-Se leen del entorno o de `backend/.env`, que no se sube al repositorio.
+Ningún archivo `.env` se sube al repositorio: cada uno se crea copiando su `.env.example`, que
+trae los nombres de las variables sin valores secretos.
+
+**API** (`backend/.env`; en Render se configuran en el panel del servicio):
 
 | Variable | Uso | Si falta |
 |---|---|---|
@@ -359,6 +425,15 @@ Se leen del entorno o de `backend/.env`, que no se sube al repositorio.
 | `CORS_ALLOWED_ORIGINS` | Direcciones del front end que pueden llamar a la API | Ninguna |
 | `DATABASE_URL` | Conexión a PostgreSQL | SQLite en `backend/db.sqlite3` |
 | `DEMO_PASSWORD` | Contraseña de los usuarios de prueba | `cargar_datos` no se ejecuta |
+
+**React** (`frontend/.env`; en Cloudflare Pages se configura en el panel del sitio):
+
+| Variable | Uso | Valor local |
+|---|---|---|
+| `VITE_API_URL` | Dirección de la API, terminada en `/api` y sin barra final | `http://127.0.0.1:8000/api` |
+
+Vite incluye esta variable en el código al compilar, así que después de cambiarla hay que
+reiniciar `npm run dev` o volver a publicar el sitio.
 
 ## Django Admin
 
