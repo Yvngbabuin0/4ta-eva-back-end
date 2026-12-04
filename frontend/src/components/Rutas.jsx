@@ -15,8 +15,9 @@ export function RutaProtegida({ children }) {
   return children
 }
 
-/** Muestra las rutas hijas solo al rol indicado; a los demás, acceso denegado. */
+/** Muestra las rutas hijas solo al rol indicado (o a uno de la lista); a los demás, acceso denegado. */
 export function SoloRol({ rol }) {
   const { usuario } = useAuth()
-  return usuario.rol === rol ? <Outlet /> : <AccesoDenegado />
+  const permitidos = Array.isArray(rol) ? rol : [rol]
+  return permitidos.includes(usuario.rol) ? <Outlet /> : <AccesoDenegado />
 }

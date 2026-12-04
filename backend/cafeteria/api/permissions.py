@@ -1,6 +1,8 @@
 """Permisos de la API por rol."""
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 
+from ..permisos import es_personal
+
 
 class SoloEncargadoModifica(BasePermission):
     """Cualquier usuario autenticado lee; crear, editar y eliminar es del encargado."""
@@ -15,11 +17,12 @@ class SoloCliente(BasePermission):
     message = 'Esta acción es solo para clientes.'
 
     def has_permission(self, request, view):
-        return not request.user.is_staff
+        return not es_personal(request.user)
 
 
-class SoloEncargado(BasePermission):
-    message = 'Esta acción es solo para el encargado.'
+class SoloPersonal(BasePermission):
+    """Encargado o barista: atienden los pedidos del día."""
+    message = 'Esta acción es solo para el personal de la cafetería.'
 
     def has_permission(self, request, view):
-        return request.user.is_staff
+        return es_personal(request.user)

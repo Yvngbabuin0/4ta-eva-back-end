@@ -10,7 +10,7 @@ from rest_framework.viewsets import GenericViewSet, ModelViewSet
 
 from .. import services
 from ..models import Categoria, Pedido, Producto
-from .permissions import SoloCliente, SoloEncargado, SoloEncargadoModifica
+from .permissions import SoloCliente, SoloEncargadoModifica, SoloPersonal
 from .serializers import (AvanzarPedidoSerializer, CategoriaSerializer, CrearPedidoSerializer,
                           FiltroDeEstadoSerializer, FiltrosDeProductoSerializer, PedidoSerializer,
                           ProductoSerializer, UsuarioActualSerializer)
@@ -122,9 +122,9 @@ class PedidoViewSet(CreateModelMixin, ListModelMixin, RetrieveModelMixin, Generi
 
 
 class PedidoDelDiaViewSet(ListModelMixin, RetrieveModelMixin, GenericViewSet):
-    """Pedidos de hoy (hora de Chile) para el encargado, y el avance de su estado."""
+    """Pedidos de hoy (hora de Chile) para el encargado y el barista, y el avance de su estado."""
     serializer_class = PedidoSerializer
-    permission_classes = [IsAuthenticated, SoloEncargado]
+    permission_classes = [IsAuthenticated, SoloPersonal]
 
     def get_queryset(self):
         # Un pedido de otro día responde 404, también al intentar avanzarlo.

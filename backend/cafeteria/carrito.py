@@ -1,5 +1,6 @@
 """Carrito guardado en la sesión como {"id_producto": cantidad}."""
 from .models import Producto
+from .permisos import es_barista
 from .services import MAXIMO_UNIDADES, ErrorPedido
 
 CLAVE = 'carrito'
@@ -60,4 +61,6 @@ def lineas(request):
 
 def contador_carrito(request):
     session = getattr(request, 'session', None)
-    return {'unidades_carrito': sum(session.get(CLAVE, {}).values()) if session else 0}
+    usuario = getattr(request, 'user', None)
+    return {'unidades_carrito': sum(session.get(CLAVE, {}).values()) if session else 0,
+            'es_barista': bool(usuario and es_barista(usuario))}

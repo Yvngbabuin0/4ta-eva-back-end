@@ -12,7 +12,11 @@ import ProductoFormulario from './pages/encargado/ProductoFormulario.jsx'
 import Productos from './pages/encargado/Productos.jsx'
 
 // Página de inicio de cada rol.
-export const INICIO = { cliente: '/catalogo', encargado: '/encargado/pedidos' }
+export const INICIO = {
+  cliente: '/catalogo',
+  encargado: '/encargado/pedidos',
+  barista: '/encargado/pedidos',
+}
 
 function Inicio() {
   const { usuario } = useAuth()
@@ -30,8 +34,10 @@ export default function App() {
           <Route path="carrito" element={<Carrito />} />
           <Route path="mis-pedidos" element={<MisPedidos />} />
         </Route>
-        <Route element={<SoloRol rol="encargado" />}>
+        <Route element={<SoloRol rol={['encargado', 'barista']} />}>
           <Route path="encargado/pedidos" element={<PedidosDia />} />
+        </Route>
+        <Route element={<SoloRol rol="encargado" />}>
           <Route path="encargado/productos" element={<Productos />} />
           <Route path="encargado/productos/nuevo" element={<ProductoFormulario />} />
           <Route path="encargado/productos/:id/editar" element={<ProductoFormulario />} />

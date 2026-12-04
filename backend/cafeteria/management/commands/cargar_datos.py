@@ -1,6 +1,6 @@
 import os
 
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, User
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
@@ -38,11 +38,12 @@ CATALOGO = {
     ]),
 }
 
-# usuario, nombre, es encargado
+# usuario, nombre, rol (el barista no es staff: se reconoce por su grupo)
 USUARIOS = [
-    ('encargado', 'Elena', True),
-    ('cliente1', 'Camila', False),
-    ('cliente2', 'Diego', False),
+    ('encargado', 'Elena', 'encargado'),
+    ('barista', 'Francisco', 'barista'),
+    ('cliente1', 'Camila', 'cliente'),
+    ('cliente2', 'Diego', 'cliente'),
 ]
 
 
@@ -66,13 +67,16 @@ class Command(BaseCommand):
                     'stock': stock, 'disponible': disponible,
                 })
 
-        for username, nombre, es_encargado in USUARIOS:
+        grupo_barista, _ = Group.objects.get_or_create(name='barista')
+        for username, nombre, rol in USUARIOS:
             usuario, creado = User.objects.get_or_create(username=username, defaults={
-                'first_name': nombre, 'is_staff': es_encargado,
+                'first_name': nombre, 'is_staff': rol == 'encargado',
                 'email': f'{username}@fiores.test',
             })
             if creado:
                 usuario.set_password(password)
                 usuario.save()
+            if rol == 'barista':
+                usuario.groups.add(grupo_barista)
 
         self.stdout.write(self.style.SUCCESS('Datos de prueba cargados.'))

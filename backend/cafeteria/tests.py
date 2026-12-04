@@ -8,7 +8,7 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, User
 from django.core.management import CommandError, call_command
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
@@ -139,7 +139,9 @@ class DatosDePrueba(TestCase):
         self.assertTrue(Producto.objects.filter(disponible=False).exists())
         self.assertEqual(
             sorted(User.objects.values_list('username', 'is_staff')),
-            [('cliente1', False), ('cliente2', False), ('encargado', True)])
+            [('barista', False), ('cliente1', False), ('cliente2', False),
+             ('encargado', True)])
+        self.assertTrue(User.objects.get(username='barista').groups.filter(name='barista').exists())
         self.assertTrue(User.objects.get(username='cliente1').check_password('solo-para-pruebas'))
 
     def test_los_productos_cumplen_las_validaciones(self):
@@ -152,7 +154,7 @@ class DatosDePrueba(TestCase):
         Producto.objects.filter(codigo='CAF-001').update(stock=7)
         self.cargar()
         self.assertEqual((Categoria.objects.count(), Producto.objects.count(),
-                          User.objects.count()), (4, 20, 3))
+                          User.objects.count()), (4, 20, 4))
         self.assertEqual(Producto.objects.get(codigo='CAF-001').stock, 7)
 
     def test_sin_contrasena_no_carga_nada(self):
@@ -1204,6 +1206,13 @@ class UsuarioConectado(TestCase):
         respuesta = self.client.get(reverse('api_me'), HTTP_AUTHORIZATION=f'Bearer {token}')
         self.assertEqual(respuesta.json()['rol'], 'encargado')
 
+    def test_el_barista_tiene_rol_barista(self):
+        barista = User.objects.create_user('paco', first_name='Francisco')
+        barista.groups.add(Group.objects.create(name='barista'))
+        respuesta = self.me(barista)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.json()['rol'], 'barista')
+
     def test_sin_token_responde_401(self):
         self.assertEqual(self.me().status_code, 401)
         self.client.force_login(self.cliente)  # la sesión de las páginas no basta
@@ -1371,6 +1380,16 @@ class PermisosDeCategorias(PruebaDeApi):
                     respuesta.json(),
                     {'detail': 'Solo el encargado puede modificar el catálogo.'})
         self.assertEqual(self.situacion(), antes)
+
+    def test_el_barista_no_modifica_el_catalogo_y_recibe_403(self):
+        barista = User.objects.create_user('paco')
+        barista.groups.add(Group.objects.get_or_create(name='barista')[0])
+        for metodo, url, datos in [('post', self.LISTA, {'nombre': 'Nueva'}),
+                                   ('put', self.url(self.activa), {'nombre': 'X'}),
+                                   ('patch', self.url(self.activa), {'activa': False}),
+                                   ('delete', self.url(self.activa), None)]:
+            with self.subTest(metodo=metodo):
+                self.assertEqual(self.pedir(metodo, url, datos, usuario=barista).status_code, 403)
 
     def test_el_403_no_depende_de_los_datos_ni_de_que_exista(self):
         for metodo, url, datos in [('post', self.LISTA, {}),
@@ -1985,6 +2004,13 @@ class ApiPedidosDelDia(PruebaDeApi):
     def estado(self):
         self.pedido.refresh_from_db()
         return self.pedido.estado
+
+    def test_el_barista_ve_y_avanza_los_pedidos_del_dia(self):
+        barista = User.objects.create_user('paco')
+        barista.groups.add(Group.objects.create(name='barista'))
+        self.assertEqual(self.ids(usuario=barista), [self.pedido.pk])
+        self.assertEqual(self.avanzar('EN_PREPARACION', usuario=barista).status_code, 200)
+        self.assertEqual(self.estado(), 'EN_PREPARACION')
 
     def test_lista_los_pedidos_de_hoy_con_cliente_detalle_y_siguiente_estado(self):
         respuesta = self.pedir('get', self.LISTA)

@@ -4,16 +4,28 @@ from django.contrib.auth.mixins import UserPassesTestMixin
 from django.core.exceptions import PermissionDenied
 
 
-def _exigir(es_encargado):
+def es_barista(usuario):
+    """El barista no es staff: se reconoce por el grupo «barista»."""
+    return (usuario.is_authenticated and not usuario.is_staff
+            and usuario.groups.filter(name='barista').exists())
+
+
+def es_personal(usuario):
+    """Encargado o barista: ambos atienden los pedidos del día."""
+    return usuario.is_staff or es_barista(usuario)
+
+
+def _exigir(condicion):
     def comprobar(usuario):
-        if usuario.is_staff != es_encargado:
+        if not condicion(usuario):
             raise PermissionDenied
         return True
     return user_passes_test(comprobar)
 
 
-solo_cliente = _exigir(es_encargado=False)
-solo_encargado = _exigir(es_encargado=True)
+solo_cliente = _exigir(lambda u: not es_personal(u))
+solo_encargado = _exigir(lambda u: u.is_staff)
+solo_personal = _exigir(es_personal)
 
 
 class SoloEncargadoMixin(UserPassesTestMixin):

@@ -12,9 +12,10 @@ const ENLACES = {
     ['/encargado/pedidos', 'Pedidos del día'],
     ['/encargado/productos', 'Productos'],
   ],
+  barista: [['/encargado/pedidos', 'Pedidos del día']],
 }
 
-const ROL = { cliente: 'Cliente', encargado: 'Encargado' }
+const ROL = { cliente: 'Cliente', encargado: 'Encargado', barista: 'Barista' }
 
 export default function Layout() {
   const { usuario } = useAuth()

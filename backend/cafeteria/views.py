@@ -10,11 +10,11 @@ from django.views.generic import CreateView, DeleteView, DetailView, ListView, U
 from . import carrito, services
 from .forms import CategoriaForm, ConfirmarPedidoForm, ProductoForm
 from .models import Categoria, Pedido, Producto
-from .permisos import SoloEncargadoMixin, solo_cliente, solo_encargado
+from .permisos import SoloEncargadoMixin, es_personal, solo_cliente, solo_encargado, solo_personal
 
 
 def inicio(request):
-    return redirect('pedidos_dia' if request.user.is_staff else 'catalogo')
+    return redirect('pedidos_dia' if es_personal(request.user) else 'catalogo')
 
 
 def _entero(texto, por_defecto=0):
@@ -135,7 +135,7 @@ def cancelar_pedido(request, pk):
     return redirect('mis_pedidos')
 
 
-@solo_encargado
+@solo_personal
 def pedidos_dia(request):
     pedidos = (Pedido.objects.filter(fecha__date=timezone.localdate())
                .select_related('cliente').prefetch_related('detalles__producto')
@@ -148,7 +148,7 @@ def pedidos_dia(request):
 
 
 @require_POST
-@solo_encargado
+@solo_personal
 def avanzar_pedido(request, pk):
     pedido = get_object_or_404(Pedido, pk=pk, fecha__date=timezone.localdate())
     try:

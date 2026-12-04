@@ -3,6 +3,7 @@ from rest_framework import serializers
 
 from .. import services
 from ..models import Categoria, DetallePedido, Pedido, Producto
+from ..permisos import es_barista
 
 
 class UsuarioActualSerializer(serializers.ModelSerializer):
@@ -16,7 +17,9 @@ class UsuarioActualSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'username']
 
     def get_rol(self, usuario):
-        return 'encargado' if usuario.is_staff else 'cliente'
+        if usuario.is_staff:
+            return 'encargado'
+        return 'barista' if es_barista(usuario) else 'cliente'
 
 
 class CategoriaSerializer(serializers.ModelSerializer):
